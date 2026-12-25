@@ -1,5 +1,5 @@
 import { serializeGrid, writeToClipboardEvent } from "./clipboard";
-import { extractSelectionGrid } from "./selection";
+import { extractSelectionGrid, isEditableContext } from "./selection";
 import type { AttachOptions, CopyFaithfulHandle, CopyResult } from "./types";
 
 function isTableInsideTarget(table: Element, target: Document | Element | ShadowRoot): boolean {
@@ -14,6 +14,14 @@ export function attachCopyFaithful(
   target?: Document | Element | ShadowRoot | null,
   options: AttachOptions = {}
 ): CopyFaithfulHandle {
+  return attachWithOptions(target, () => options);
+}
+
+/** Reads the options at each copy, so that a framework can change them without attaching again. */
+export function attachWithOptions(
+  target: Document | Element | ShadowRoot | null | undefined,
+  getOptions: () => AttachOptions
+): CopyFaithfulHandle {
   const resolvedTarget = target ?? (typeof document !== "undefined" ? document : null);
   if (!resolvedTarget) {
     return { detach: () => undefined };
@@ -22,20 +30,22 @@ export function attachCopyFaithful(
   let detached = false;
 
   const handleCopy = (rawEvent: Event): void => {
-    if (detached) return;
     const event = rawEvent as ClipboardEvent;
-    const extracted = extractSelectionGrid(options);
-    if (!extracted) return;
+    // Another handler wrote the clipboard already, or the copy comes from a text field while a table
+    // is still selected behind it.
+    if (detached || event.defaultPrevented) return;
+    if (isEditableContext((event.composedPath()[0] ?? event.target) as Node | null)) return;
 
-    if (!isTableInsideTarget(extracted.table, resolvedTarget)) return;
-
-    if (options.selector) {
+    const options = getOptions();
+    const extracted = extractSelectionGrid(options, (table) => {
+      if (!isTableInsideTarget(table, resolvedTarget)) return false;
       try {
-        if (!extracted.table.matches(options.selector)) return;
+        return !options.selector || table.matches(options.selector);
       } catch {
-        return;
+        return false;
       }
-    }
+    });
+    if (!extracted) return;
 
     const payload = serializeGrid(extracted.grid, options);
     const wrote = writeToClipboardEvent(event, payload);
@@ -60,18 +70,19 @@ export function attachCopyFaithful(
 
   resolvedTarget.addEventListener("copy", handleCopy);
 
+  const { signal } = getOptions();
   const detach = (): void => {
     if (detached) return;
     detached = true;
     resolvedTarget.removeEventListener("copy", handleCopy);
-    options.signal?.removeEventListener("abort", detach);
+    signal?.removeEventListener("abort", detach);
   };
 
-  if (options.signal) {
-    if (options.signal.aborted) {
+  if (signal) {
+    if (signal.aborted) {
       detach();
     } else {
-      options.signal.addEventListener("abort", detach, { once: true });
+      signal.addEventListener("abort", detach, { once: true });
     }
   }
 

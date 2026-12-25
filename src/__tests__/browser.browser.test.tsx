@@ -2,7 +2,7 @@ import { render } from "@testing-library/react";
 import { StrictMode, useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { attachCopyFaithful } from "../core/attach";
-import { CopyFaithful, CopyTableButton } from "../react/index";
+import { CopyFaithful, CopyTableButton, useCopyFaithful } from "../react/index";
 
 function dispatchCopyEvent(target: EventTarget): {
   event: ClipboardEvent;
@@ -214,5 +214,173 @@ describe("copy-faithful real Chromium browser tests", () => {
     expect(onCopy).toHaveBeenCalledTimes(1);
 
     unmount();
+  });
+
+  const TWO = `<table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>one</td><td>two</td></tr></tbody></table>`;
+
+  function copyWith(html: string, setBounds: (range: Range) => void): string | null {
+    document.body.innerHTML = html;
+    const handle = attachCopyFaithful(document);
+    const range = document.createRange();
+    setBounds(range);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+    const { event, text } = dispatchCopyEvent(document.body);
+    handle.detach();
+    return event.defaultPrevented ? text : null;
+  }
+  const q = (selector: string): Node => document.querySelector(selector)!;
+
+  it("leaves the copy alone when it would lose text around the table", () => {
+    expect(copyWith(`<p>Intro</p>${TWO}`, (r) => r.selectNodeContents(document.body))).toBeNull();
+    expect(copyWith(`${TWO}${TWO}`, (r) => r.selectNodeContents(document.body))).toBeNull();
+    expect(
+      copyWith(`<p>Intro</p>${TWO}`, (r) => {
+        r.setStart(q("p").firstChild!, 2);
+        r.setEnd(q("td:last-child").firstChild!, 3);
+      })
+    ).toBeNull();
+  });
+
+  it("ignores text around the table that is not copied anyway", () => {
+    const around = `<p style="display:none">x</p><button>Copy</button><p style="user-select:none">x</p>`;
+    expect(copyWith(`${around}${TWO}`, (r) => r.selectNodeContents(document.body))).toContain(
+      "| one | two |"
+    );
+  });
+
+  it("does not count a cell the selection only touches", () => {
+    expect(
+      copyWith(TWO, (r) => {
+        r.setStart(q("td").firstChild!, 0);
+        r.setEnd(q("td:last-child"), 0);
+      })
+    ).toBeNull();
+    expect(
+      copyWith(TWO, (r) => {
+        r.setStart(q("td").firstChild!, 3);
+        r.setEnd(q("td:last-child").firstChild!, 3);
+      })
+    ).toBeNull();
+  });
+
+  it("copies the outer table when the selection starts in a nested one", () => {
+    const text = copyWith(
+      `<table><tr><td><table><tr><td id="in">in</td><td>in2</td></tr></table></td><td id="out">out</td></tr></table>`,
+      (r) => {
+        r.setStart(q("#in").firstChild!, 0);
+        r.setEnd(q("#out").firstChild!, 3);
+      }
+    );
+    expect(text).toContain("| in \\| in2 | out |");
+  });
+
+  it("copies the selected rows below maxRows, with a rowspan from above in place", () => {
+    const rows = Array.from({ length: 5100 }, (_, i) => `<tr><td>r${i}</td><td>x</td></tr>`);
+    const select = (from: number, to: number) => (r: Range) => {
+      const trs = document.querySelectorAll("tr");
+      r.setStartBefore(trs[from]!);
+      r.setEndAfter(trs[to]!);
+    };
+    expect(copyWith(`<table>${rows.join("")}</table>`, select(5050, 5051))).toBe(
+      "|  |  |\n| --- | --- |\n| r5050 | x |\n| r5051 | x |"
+    );
+    expect(
+      copyWith(
+        `<table><tr><td rowspan="3">G</td><td>1</td><td>a</td></tr><tr><td>2</td><td>b</td></tr><tr><td>3</td><td>c</td></tr></table>`,
+        select(1, 2)
+      )
+    ).toBe("|  |  |\n| --- | --- |\n| 2 | b |\n| 3 | c |");
+  });
+
+  it("selects the same cells as a cell by cell check, wherever the selection starts and ends", () => {
+    const cells = Array.from({ length: 30 }, (_, i) => `c${i}`);
+    const html = `<table>${Array.from(
+      { length: 10 },
+      (_, r) =>
+        `<tr>${cells
+          .slice(r * 3, r * 3 + 3)
+          .map((c) => `<td>${c}</td>`)
+          .join("")}</tr>`
+    ).join("")}</table>`;
+    for (let from = 0; from < 30; from += 1) {
+      for (let to = from + 1; to < 30; to += 4) {
+        const text = copyWith(html, (r) => {
+          const tds = document.querySelectorAll("td");
+          r.setStart(tds[from]!.firstChild!, 1);
+          r.setEnd(tds[to]!.firstChild!, 1);
+        })!;
+        const rows = text.split("\n").slice(2);
+        const sameRow = Math.floor(from / 3) === Math.floor(to / 3);
+        expect(rows.length).toBe(Math.floor(to / 3) - Math.floor(from / 3) + 1);
+        expect(rows[0]).toContain(sameRow ? `c${from} |` : `c${Math.floor(from / 3) * 3 + 2} |`);
+        expect(text).toContain(`c${to} |`);
+      }
+    }
+  });
+
+  it("does not hijack a copy from a text field or one that is already handled", () => {
+    document.body.innerHTML = `<div>${TWO}</div><input value="abc" />`;
+    const onCopy = vi.fn();
+    const inner = attachCopyFaithful(document.querySelector("div"), { onCopy });
+    const outer = attachCopyFaithful(document, { onCopy });
+    window.getSelection()!.selectAllChildren(q("div"));
+
+    expect(dispatchCopyEvent(q("input")).event.defaultPrevented).toBe(false);
+    expect(dispatchCopyEvent(q("td")).event.defaultPrevented).toBe(true);
+    expect(onCopy).toHaveBeenCalledTimes(1);
+    inner.detach();
+    outer.detach();
+  });
+
+  it("follows a ref that changes element and options that change after mount", () => {
+    function Demo({ step }: { step: number }): React.ReactElement {
+      const ref = useRef<HTMLDivElement>(null);
+      useCopyFaithful(ref, step === 2 ? { ignoreSelectors: [".b"] } : {});
+      return step === 0 ? (
+        <p>loading</p>
+      ) : (
+        <div ref={ref}>
+          <table>
+            <tbody>
+              <tr>
+                <td>1</td>
+                <td>2</td>
+                <td className="b">3</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      );
+    }
+    const { container, rerender, unmount } = render(<Demo step={0} />, { wrapper: StrictMode });
+    const copy = (): string => {
+      const table = container.querySelector("table")!;
+      selectNodes(table, table);
+      return dispatchCopyEvent(table).text;
+    };
+    rerender(<Demo step={1} />);
+    expect(copy()).toContain("| 1 | 2 | 3 |");
+    rerender(<Demo step={2} />);
+    expect(copy()).toContain("| 1 | 2 |");
+    expect(copy()).not.toContain("3");
+
+    const root = container.querySelector("div")!;
+    unmount();
+    document.body.appendChild(root);
+    selectNodes(root, root);
+    expect(dispatchCopyEvent(root).event.defaultPrevented).toBe(false);
+  });
+
+  it("copies a few rows of a large table without reading all of it", () => {
+    const style = vi.spyOn(window, "getComputedStyle");
+    const row = `<tr>${"<td><b>x</b></td>".repeat(10)}</tr>`;
+    copyWith(`<table>${row.repeat(3000)}</table>`, (r) => {
+      const trs = document.querySelectorAll("tr");
+      r.setStartBefore(trs[1000]!);
+      r.setEndAfter(trs[1002]!);
+    });
+    expect(style.mock.calls.length).toBeLessThan(500);
+    style.mockRestore();
   });
 });

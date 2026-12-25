@@ -40,6 +40,10 @@ const BLOCK_TAGS = new Set([
   "P",
   "DIV",
   "LI",
+  "DT",
+  "DD",
+  "SECTION",
+  "ARTICLE",
   "H1",
   "H2",
   "H3",
@@ -61,7 +65,7 @@ export interface CleanedCellResult {
 
 export function normalizeCellText(raw: string): string {
   const cleaned = stripInvisibleChars(raw)
-    .replace(/\r\n?/g, "\n")
+    .replace(/\r\n?|[\u2028\u2029]/g, "\n")
     .replace(/\u00A0/g, " ");
   const lines = cleaned
     .split("\n")
@@ -93,7 +97,14 @@ function isVisuallyHidden(el: Element): boolean {
   if (el.isConnected && typeof globalThis.getComputedStyle === "function") {
     try {
       const style = globalThis.getComputedStyle(el);
-      if (style.display === "none" || style.visibility === "hidden") return true;
+      if (style.display === "none") return true;
+      // visibility is inherited: only the element that sets it is hidden within a visible table.
+      if (style.visibility === "hidden" || style.visibility === "collapse") {
+        const parent = el.parentElement;
+        if (!parent || globalThis.getComputedStyle(parent).visibility !== style.visibility) {
+          return true;
+        }
+      }
       if (style.clip === "rect(0px, 0px, 0px, 0px)" || style.clipPath === "inset(50%)") {
         return true;
       }
@@ -102,6 +113,34 @@ function isVisuallyHidden(el: Element): boolean {
     }
   }
   return false;
+}
+
+/** Whether line breaks in the source of this element are shown, or are only code formatting. */
+function preservesLineBreaks(el: Element): boolean {
+  if (el.isConnected && typeof globalThis.getComputedStyle === "function") {
+    try {
+      const whiteSpace = globalThis.getComputedStyle(el).whiteSpace;
+      if (whiteSpace) return /^(?:pre|break-spaces|preserve)/.test(whiteSpace);
+    } catch {
+      // Fall through to the tag check.
+    }
+  }
+  return el.closest("pre") !== null;
+}
+
+/** A cell or row that is not rendered at all takes no place in the table. */
+export function isNotRendered(el: Element, options: ExtractOptions): boolean {
+  if (el.hasAttribute("hidden")) return true;
+  if (options.stripVisuallyHidden === false || !el.isConnected) return false;
+  try {
+    return globalThis.getComputedStyle(el).display === "none";
+  } catch {
+    return false;
+  }
+}
+
+export function isIgnored(el: Element, options: ExtractOptions): boolean {
+  return shouldIgnoreElement(el, options.stripVisuallyHidden !== false, options.ignoreSelectors);
 }
 
 function shouldIgnoreElement(
@@ -162,6 +201,8 @@ export function cleanCellElement(cellEl: Element, options: ExtractOptions = {}):
     };
   }
 
+  if (isIgnored(cellEl, options)) return { text: "", links: [], valueType, chromeOnly: true };
+
   const stripHidden = options.stripVisuallyHidden !== false;
   const retainLinks = options.includeLinks === "markdown" || options.includeLinks === "all";
   const preferTime = options.preferTimeDatetime === true;
@@ -179,7 +220,11 @@ export function cleanCellElement(cellEl: Element, options: ExtractOptions = {}):
 
   const walk = (node: Node): void => {
     if (node.nodeType === 3 /* TEXT_NODE */) {
-      buffer += node.nodeValue ?? "";
+      const value = node.nodeValue ?? "";
+      buffer +=
+        /[\r\n]/.test(value) && !preservesLineBreaks(node.parentElement ?? cellEl)
+          ? value.replace(/[\r\n]+/g, " ")
+          : value;
       return;
     }
     if (node.nodeType !== 1 /* ELEMENT_NODE */) {
@@ -235,7 +280,12 @@ export function cleanCellElement(cellEl: Element, options: ExtractOptions = {}):
         const safeHref = sanitizeUrl(rawHref);
         const linkText = normalizeCellText(buffer.slice(startLen));
         if (safeHref && linkText) {
-          links.push({ text: linkText, href: safeHref });
+          const before = normalizeCellText(buffer.slice(0, startLen));
+          links.push(
+            before.includes(linkText)
+              ? { text: linkText, href: safeHref, start: before.length }
+              : { text: linkText, href: safeHref }
+          );
         }
       }
       return;

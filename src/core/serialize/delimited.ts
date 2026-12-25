@@ -1,7 +1,8 @@
+import type { BoundedOutput } from "../security";
 import {
   DEFAULT_MAX_OUTPUT_CHARS,
-  neutralizeFormulaForSpreadsheet,
-  truncateOutput
+  joinRowsWithin,
+  neutralizeFormulaForSpreadsheet
 } from "../security";
 import type { FormulaGuardMode, SerializeOptions, TableGrid } from "../types";
 
@@ -20,8 +21,18 @@ function resolveText(
   return neutralizeFormulaForSpreadsheet(text, formulaGuard).text;
 }
 
+function escapeTsvField(value: string): string {
+  const flat = value.replace(/[\t\r\n]+/g, " ");
+  // Spreadsheets read a leading quote as the start of a quoted field that runs over the next cells.
+  return flat.startsWith('"') ? `"${flat.replace(/"/g, '""')}"` : flat;
+}
+
 export function toTsv(grid: TableGrid, options: SerializeOptions = {}): string {
-  if (grid.rowCount === 0 || grid.colCount === 0) return "";
+  return toTsvBounded(grid, options).value;
+}
+
+export function toTsvBounded(grid: TableGrid, options: SerializeOptions): BoundedOutput {
+  if (grid.rowCount === 0 || grid.colCount === 0) return { value: "", truncated: false };
 
   const formulaGuard = options.formulaGuard ?? "escape";
   const repeatMerged = options.mergedCells === "repeat";
@@ -32,12 +43,12 @@ export function toTsv(grid: TableGrid, options: SerializeOptions = {}): string {
     const cols: string[] = [];
     for (let c = 0; c < grid.colCount; c++) {
       const value = resolveText(grid, r, c, repeatMerged, formulaGuard);
-      cols.push(value.replace(/[\t\r\n]+/g, " "));
+      cols.push(escapeTsvField(value));
     }
     lines.push(cols.join("\t"));
   }
 
-  return truncateOutput(lines.join("\n"), maxOutputChars).value;
+  return joinRowsWithin(lines, "\n", maxOutputChars);
 }
 
 function escapeCsvField(value: string): string {
@@ -48,7 +59,11 @@ function escapeCsvField(value: string): string {
 }
 
 export function toCsv(grid: TableGrid, options: SerializeOptions = {}): string {
-  if (grid.rowCount === 0 || grid.colCount === 0) return "";
+  return toCsvBounded(grid, options).value;
+}
+
+export function toCsvBounded(grid: TableGrid, options: SerializeOptions): BoundedOutput {
+  if (grid.rowCount === 0 || grid.colCount === 0) return { value: "", truncated: false };
 
   const formulaGuard = options.formulaGuard ?? "escape";
   const repeatMerged = options.mergedCells === "repeat";
@@ -64,5 +79,5 @@ export function toCsv(grid: TableGrid, options: SerializeOptions = {}): string {
     lines.push(cols.join(","));
   }
 
-  return truncateOutput(lines.join("\r\n"), maxOutputChars).value;
+  return joinRowsWithin(lines, "\r\n", maxOutputChars);
 }

@@ -16,6 +16,8 @@ export type MultilineMarkdownMode = "br" | "space";
 export interface InlineLink {
   text: string;
   href: string;
+  /** Where the link starts in the cell text. Set only when the same text also appears before it. */
+  start?: number;
 }
 
 export interface GridCell {

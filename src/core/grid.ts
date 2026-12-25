@@ -1,4 +1,4 @@
-import { cleanCellElement } from "./clean";
+import { cleanCellElement, isIgnored, isNotRendered } from "./clean";
 import { DEFAULT_MAX_CELLS, DEFAULT_MAX_COLS, DEFAULT_MAX_ROWS } from "./security";
 import type {
   CellAlign,
@@ -15,6 +15,8 @@ const ARIA_TABLE_ROLES = new Set(["table", "grid", "treegrid"]);
 interface RawRowInfo {
   element: Element;
   section: CellSection;
+  /** The row group a rowspan cannot leave. */
+  group: Element;
   cells: Element[];
 }
 
@@ -108,60 +110,101 @@ function detectCellAlign(cellEl: Element): CellAlign | undefined {
   return undefined;
 }
 
-function collectNativeRows(table: Element): RawRowInfo[] {
-  const headRows: RawRowInfo[] = [];
-  const bodyRows: RawRowInfo[] = [];
-  const footRows: RawRowInfo[] = [];
+/** Rows the user cannot see (filtered out, collapsed, measuring rows) or that opted out. */
+function isRowSkipped(row: Element, options: ExtractOptions): boolean {
+  return isNotRendered(row, options) || isIgnored(row, options);
+}
 
-  const pushRow = (tr: Element, section: CellSection): void => {
+/** A leading row of column labels, as most tables without a <thead> have. */
+function isLabelRow(row: RawRowInfo): boolean {
+  return (
+    row.cells.length > 0 &&
+    row.cells.every(
+      (cell) => cell.tagName === "TH" && !/^row/i.test(cell.getAttribute("scope") ?? "")
+    )
+  );
+}
+
+function collectNativeRows(
+  table: Element,
+  options: ExtractOptions,
+  isRowWanted?: (row: Element) => boolean
+): RawRowInfo[] {
+  // Without a rowspan no row moves the cells of another, so unwanted rows need no look at all.
+  const canDrop = isRowWanted !== undefined && table.querySelector("[rowspan]") === null;
+  let labelRowsOver = false;
+  const leadingRows = new Set<Element>();
+  const rows: Record<CellSection, RawRowInfo[]> = { head: [], body: [], foot: [] };
+
+  const pushRow = (tr: Element, section: CellSection, group: Element): void => {
+    if (section === "body" && tr.querySelector(":scope > td") !== null) labelRowsOver = true;
+    if (!labelRowsOver) leadingRows.add(tr);
+    if (canDrop && section !== "head" && labelRowsOver && !isRowWanted?.(tr)) return;
+    if (isRowSkipped(tr, options)) return;
     const cells = Array.from(tr.children).filter(
-      (child) => child.tagName === "TD" || child.tagName === "TH"
+      (child) =>
+        (child.tagName === "TD" || child.tagName === "TH") && !isNotRendered(child, options)
     );
-    const info: RawRowInfo = { element: tr, section, cells };
-    if (section === "head") headRows.push(info);
-    else if (section === "foot") footRows.push(info);
-    else bodyRows.push(info);
+    rows[section].push({ element: tr, section, group, cells });
   };
 
   for (const child of Array.from(table.children)) {
     const tag = child.tagName;
     if (tag === "THEAD" || tag === "TBODY" || tag === "TFOOT") {
+      if (isRowSkipped(child, options)) continue;
       const section: CellSection = tag === "THEAD" ? "head" : tag === "TFOOT" ? "foot" : "body";
       for (const rowChild of Array.from(child.children)) {
-        if (rowChild.tagName === "TR") pushRow(rowChild, section);
+        if (rowChild.tagName === "TR") pushRow(rowChild, section, child);
       }
     } else if (tag === "TR") {
-      pushRow(child, "body");
+      pushRow(child, "body", table);
     }
   }
 
-  return [...headRows, ...bodyRows, ...footRows];
+  if (rows.head.length === 0) {
+    const labelRows = rows.body.findIndex(
+      (row) => !isLabelRow(row) || !leadingRows.has(row.element)
+    );
+    for (let r = 0; r < labelRows; r++) rows.body[r]!.section = "head";
+  }
+
+  return [...rows.head, ...rows.body, ...rows.foot];
 }
 
-function collectAriaRows(gridEl: Element): RawRowInfo[] {
+function collectAriaRows(gridEl: Element, options: ExtractOptions): RawRowInfo[] {
   const rows: RawRowInfo[] = [];
-  const candidates = Array.from(gridEl.querySelectorAll('[role="row"]'));
+  const skippedParents = new Map<Element, boolean>();
+  const isInsideSkipped = (el: Element | null): boolean => {
+    if (!el || el === gridEl) return false;
+    let skipped = skippedParents.get(el);
+    if (skipped === undefined) {
+      skipped = isRowSkipped(el, options) || isInsideSkipped(el.parentElement);
+      skippedParents.set(el, skipped);
+    }
+    return skipped;
+  };
 
-  for (const rowEl of candidates) {
+  for (const rowEl of Array.from(gridEl.querySelectorAll('[role="row"]'))) {
     if (getClosestAriaTable(rowEl) !== gridEl) continue;
+    if (isRowSkipped(rowEl, options) || isInsideSkipped(rowEl.parentElement)) continue;
 
     const cells = Array.from(
       rowEl.querySelectorAll(
         '[role="columnheader"],[role="rowheader"],[role="cell"],[role="gridcell"]'
       )
-    ).filter((cell) => cell.closest('[role="row"]') === rowEl);
+    ).filter((cell) => cell.closest('[role="row"]') === rowEl && !isNotRendered(cell, options));
     if (cells.length === 0) continue;
 
     const allColumnHeaders = cells.every(
       (cell) => cell.getAttribute("role")?.toLowerCase() === "columnheader"
     );
-    const inHeaderGroup =
-      rowEl.parentElement?.getAttribute("role")?.toLowerCase() === "rowgroup" && allColumnHeaders;
-    const section: CellSection = allColumnHeaders || inHeaderGroup ? "head" : "body";
-    rows.push({ element: rowEl, section, cells });
+    rows.push({
+      element: rowEl,
+      section: allColumnHeaders ? "head" : "body",
+      group: gridEl,
+      cells
+    });
   }
-
-  // Ensure header rows lead if DOM order matches standard ARIA grids.
   return rows;
 }
 
@@ -206,109 +249,130 @@ function createEmptyCell(section: CellSection): GridCell {
   };
 }
 
+/**
+ * With `isRowWanted`, only the matching rows and the header rows are read. The rest still take part
+ * in the layout, because a rowspan above moves the cells of the rows below.
+ */
 export function extractTableInternal(
   element: Element,
-  options: ExtractOptions = {}
+  options: ExtractOptions = {},
+  isRowWanted?: (row: Element) => boolean
 ): ExtractedTableInternal {
   const maxRows = options.maxRows ?? DEFAULT_MAX_ROWS;
-  const maxCols = options.maxCols ?? DEFAULT_MAX_COLS;
   const maxCells = options.maxCells ?? DEFAULT_MAX_CELLS;
+  const maxCols = Math.min(options.maxCols ?? DEFAULT_MAX_COLS, maxCells);
   const pruneEmptyRows = options.pruneEmptyRows !== false;
   const pruneChromeOnlyColumns = options.pruneChromeOnlyColumns !== false;
 
   const isNative = element.tagName === "TABLE";
-  const rawRows = isNative ? collectNativeRows(element) : collectAriaRows(element);
+  const rawRows = isNative
+    ? collectNativeRows(element, options, isRowWanted)
+    : collectAriaRows(element, options);
 
   let truncated = false;
-  const sectionEndRow = new Map<CellSection, number>();
-  for (let i = 0; i < rawRows.length && i < maxRows; i++) {
-    sectionEndRow.set(rawRows[i]!.section, i);
-  }
-  if (rawRows.length > maxRows) {
-    truncated = true;
+  let rowLimit = 0;
+  let wantedCount = 0;
+  const wanted: boolean[] = [];
+  const groupEnd = new Map<Element, number>();
+  for (let r = 0; r < rawRows.length; r++) {
+    const row = rawRows[r]!;
+    groupEnd.set(row.group, r);
+    wanted[r] = !isRowWanted || row.section === "head" || isRowWanted(row.element);
+    if (!wanted[r]) continue;
+    if (wantedCount >= maxRows) {
+      wanted[r] = false;
+      truncated = true;
+      continue;
+    }
+    wantedCount++;
+    rowLimit = r + 1;
   }
 
-  const rowLimit = Math.min(rawRows.length, maxRows);
-  const occupied = new Map<string, boolean>();
-  const origins: PlacedOrigin[] = [];
+  // busyUntil[c]: the first row in which column c is free again after a rowspan.
+  const busyUntil: number[] = [];
+  const placed: Omit<PlacedOrigin, "cell">[] = [];
   let maxColUsed = 0;
-  let totalPlaced = 0;
+  let wantedPlaced = 0;
 
   for (let r = 0; r < rowLimit; r++) {
     const rawRow = rawRows[r]!;
+    const placedBefore = placed.length;
+    const colsBefore = maxColUsed;
     let c = 0;
 
     for (const cellEl of rawRow.cells) {
-      while (occupied.has(`${r}:${c}`)) c++;
-      if (c >= maxCols || totalPlaced >= maxCells) {
+      while ((busyUntil[c] ?? 0) > r) c++;
+      if (c >= maxCols) {
         truncated = true;
         break;
       }
 
-      const role = cellEl.getAttribute("role")?.toLowerCase();
-      const rawRowSpan = isNative
-        ? parseSpanAttr(cellEl.getAttribute("rowspan"), 1)
-        : parseSpanAttr(cellEl.getAttribute("aria-rowspan"), 1);
-      const rawColSpan = isNative
-        ? parseSpanAttr(cellEl.getAttribute("colspan"), 1)
-        : parseSpanAttr(cellEl.getAttribute("aria-colspan"), 1);
+      const prefix = isNative ? "" : "aria-";
+      const rawRowSpan = parseSpanAttr(cellEl.getAttribute(`${prefix}rowspan`), 1);
+      const rawColSpan = parseSpanAttr(cellEl.getAttribute(`${prefix}colspan`), 1) || 1;
+      if (c + rawColSpan > maxCols) truncated = true;
 
-      const sectionEnd = sectionEndRow.get(rawRow.section) ?? r;
-      const desiredRowSpan = rawRowSpan === 0 ? sectionEnd - r + 1 : rawRowSpan;
-      const rowSpan = Math.max(1, Math.min(desiredRowSpan, rowLimit - r));
-      const colSpan = Math.max(1, Math.min(rawColSpan === 0 ? 1 : rawColSpan, maxCols - c));
+      const rowsLeft = Math.min(rowLimit, (groupEnd.get(rawRow.group) ?? r) + 1) - r;
+      const rowSpan = Math.max(1, rawRowSpan === 0 ? rowsLeft : Math.min(rawRowSpan, rowsLeft));
+      const colSpan = Math.min(rawColSpan, maxCols - c);
 
-      if (c + rawColSpan > maxCols || r + desiredRowSpan > maxRows) {
-        truncated = true;
+      for (let dc = 0; dc < colSpan; dc++) {
+        busyUntil[c + dc] = Math.max(busyUntil[c + dc] ?? 0, r + rowSpan);
       }
+      maxColUsed = Math.max(maxColUsed, c + colSpan);
 
-      const cleaned = cleanCellElement(cellEl, options);
-      const isHeader =
-        rawRow.section === "head" ||
-        cellEl.tagName === "TH" ||
-        role === "columnheader" ||
-        role === "rowheader";
-      const align = detectCellAlign(cellEl);
-
-      const gridCell: GridCell = {
-        text: cleaned.text,
-        section: rawRow.section,
-        isHeader,
-        rowSpan,
-        colSpan,
-        valueType: cleaned.valueType
-      };
-      if (cleaned.links.length > 0) gridCell.links = cleaned.links;
-      if (align) gridCell.align = align;
-      if (cleaned.chromeOnly) gridCell.chromeOnly = true;
-
-      origins.push({ row: r, col: c, rowSpan, colSpan, cell: gridCell, element: cellEl });
-
-      for (let dr = 0; dr < rowSpan; dr++) {
-        for (let dc = 0; dc < colSpan; dc++) {
-          occupied.set(`${r + dr}:${c + dc}`, true);
-          totalPlaced++;
-        }
+      if (wanted.slice(r, r + rowSpan).includes(true)) {
+        placed.push({ row: r, col: c, rowSpan, colSpan, element: cellEl });
       }
-
-      if (c + colSpan > maxColUsed) maxColUsed = c + colSpan;
       c += colSpan;
     }
 
-    if (totalPlaced >= maxCells && r + 1 < rowLimit) {
+    if (!wanted[r]) continue;
+    // Stop at a whole row, so that what is left is a smaller table and not one full of holes.
+    if (wantedPlaced > 0 && (wantedPlaced + 1) * maxColUsed > maxCells) {
       truncated = true;
+      placed.length = placedBefore;
+      maxColUsed = colsBefore;
+      rowLimit = r;
       break;
     }
+    wantedPlaced++;
   }
 
+  const origins: PlacedOrigin[] = placed.map((origin) => {
+    const { element: cellEl } = origin;
+    const section = rawRows[origin.row]!.section;
+    const cleaned = cleanCellElement(cellEl, options);
+    const role = cellEl.getAttribute("role")?.toLowerCase();
+    const align = detectCellAlign(cellEl);
+
+    const cell: GridCell = {
+      text: cleaned.text,
+      section,
+      isHeader:
+        section === "head" ||
+        cellEl.tagName === "TH" ||
+        role === "columnheader" ||
+        role === "rowheader",
+      rowSpan: origin.rowSpan,
+      colSpan: origin.colSpan,
+      valueType: cleaned.valueType
+    };
+    if (cleaned.links.length > 0) cell.links = cleaned.links;
+    if (align) cell.align = align;
+    if (cleaned.chromeOnly) cell.chromeOnly = true;
+    return { ...origin, rowSpan: Math.min(origin.rowSpan, rowLimit - origin.row), cell };
+  });
+
   // Decide which rows and columns to keep (pruning chrome-only rows and columns).
-  const keepRows = new Array<boolean>(rowLimit).fill(true);
+  const keepRows = wanted.slice(0, rowLimit);
   if (pruneEmptyRows) {
-    for (let r = 0; r < rowLimit; r++) {
-      const rowOrigins = origins.filter((o) => o.row === r);
-      if (rowOrigins.length > 0 && rowOrigins.every((o) => o.cell.chromeOnly === true)) {
-        keepRows[r] = false;
-      }
+    const chromeOnlyRows = new Map<number, boolean>();
+    for (const o of origins) {
+      chromeOnlyRows.set(o.row, o.cell.chromeOnly === true && chromeOnlyRows.get(o.row) !== false);
+    }
+    for (const [r, chromeOnly] of chromeOnlyRows) {
+      if (chromeOnly) keepRows[r] = false;
     }
   }
 
@@ -318,10 +382,15 @@ export function extractTableInternal(
       .slice(0, rowLimit)
       .some((row, idx) => keepRows[idx] && row.section !== "head");
 
-    for (let col = 0; col < maxColUsed; col++) {
-      const colOrigins = origins.filter((o) => keepRows[o.row] && o.col === col && o.colSpan === 1);
-      if (colOrigins.length === 0) continue;
+    const originsByCol = new Map<number, PlacedOrigin[]>();
+    for (const o of origins) {
+      if (!keepRows[o.row] || o.colSpan !== 1) continue;
+      const list = originsByCol.get(o.col);
+      if (list) list.push(o);
+      else originsByCol.set(o.col, [o]);
+    }
 
+    for (const [col, colOrigins] of originsByCol) {
       if (hasKeptBodyOrFoot) {
         const bodyCells = colOrigins.filter((o) => o.cell.section === "body");
         const footCells = colOrigins.filter((o) => o.cell.section === "foot");

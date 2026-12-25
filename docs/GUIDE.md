@@ -1,6 +1,6 @@
-# copy-faithful Guide (v1.0.1)
+# copy-faithful Guide (v1.0.2)
 
-Complete configuration reference, recipes, and edge-case behavior for `copy-faithful` v1.0.1.
+Complete configuration reference, recipes, and edge-case behavior for `copy-faithful` v1.0.2.
 
 ## Why Dual-Format Clipboard?
 
@@ -13,11 +13,11 @@ Complete configuration reference, recipes, and edge-case behavior for `copy-fait
 
 ### `attachCopyFaithful(target?, options?)`
 
-Attaches a `copy` event listener to `target` (defaults to `document`; safe no-op in SSR). Returns `{ detach() }` (idempotent). Also supports `options.signal` (`AbortSignal`).
+Attaches a `copy` event listener to `target` (defaults to `document`; safe no-op in SSR). Returns `{ detach() }` (idempotent). The browser keeps handling copies from text fields, from inside one cell, and of selections that include text outside the table. Also supports `options.signal` (`AbortSignal`).
 
 ### `copyTable(element, options?)` / `copySelection(options?)` / `copyGrid(grid, options?)`
 
-Programmatic clipboard writes using `navigator.clipboard.write([new ClipboardItem(...)])` with feature-detected `"web text/markdown"`, falling back to hidden `execCommand("copy")` and `navigator.clipboard.writeText()`.
+Programmatic clipboard writes using `navigator.clipboard.write([new ClipboardItem(...)])` with feature-detected `"web text/markdown"`, falling back to hidden `execCommand("copy")` and `navigator.clipboard.writeText()`. They reject when none of these works.
 
 ### Pure Pipeline & Serializers
 

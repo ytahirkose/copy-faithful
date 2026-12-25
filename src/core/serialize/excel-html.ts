@@ -1,33 +1,41 @@
+import type { BoundedOutput } from "../security";
 import {
+  countRowsWithin,
   DEFAULT_MAX_OUTPUT_CHARS,
   escapeHtml,
   needsTextPreservation,
-  neutralizeFormulaForSpreadsheet,
-  sanitizeUrl,
-  truncateOutput
+  neutralizeFormulaForSpreadsheet
 } from "../security";
-import type { GridCell, SerializeOptions, TableGrid } from "../types";
+import type { CellSection, GridCell, SerializeOptions, TableGrid } from "../types";
+import { splitByLinks } from "./links";
+
+// Without this style Excel starts a new row at every <br>, so the second line of a cell would
+// overwrite the cell below, and could be read there as a formula.
+const LINE_BREAK = '<br style="mso-data-placement:same-cell">';
+
+const WRAPPER_CHARS = "<table><thead></thead><tbody></tbody><tfoot></tfoot></table>".length;
+
+function escapeText(text: string): string {
+  return escapeHtml(text).replace(/\n/g, LINE_BREAK);
+}
 
 function renderCellContent(text: string, cell: GridCell, includeLinks: boolean): string {
-  if (!includeLinks || !cell.links || cell.links.length === 0) {
-    return escapeHtml(text).replace(/\n/g, "<br>");
-  }
-
-  let html = escapeHtml(text);
-  for (const link of cell.links) {
-    const safeHref = sanitizeUrl(link.href);
-    if (!safeHref) continue;
-    const escapedText = escapeHtml(link.text);
-    const anchor = `<a href="${escapeHtml(safeHref)}">${escapedText}</a>`;
-    if (escapedText && html.includes(escapedText)) {
-      html = html.replace(escapedText, anchor);
-    }
-  }
-  return html.replace(/\n/g, "<br>");
+  if (!includeLinks) return escapeText(text);
+  return splitByLinks(text, cell.links, text.length - cell.text.length)
+    .map((part) =>
+      part.href
+        ? `<a href="${escapeHtml(part.href)}">${escapeText(part.text)}</a>`
+        : escapeText(part.text)
+    )
+    .join("");
 }
 
 export function toExcelHtml(grid: TableGrid, options: SerializeOptions = {}): string {
-  if (grid.rowCount === 0 || grid.colCount === 0) return "";
+  return toExcelHtmlBounded(grid, options).value;
+}
+
+export function toExcelHtmlBounded(grid: TableGrid, options: SerializeOptions): BoundedOutput {
+  if (grid.rowCount === 0 || grid.colCount === 0) return { value: "", truncated: false };
 
   const formulaGuard = options.formulaGuard ?? "escape";
   const preserveLeadingZeros = options.preserveLeadingZeros !== false;
@@ -35,9 +43,8 @@ export function toExcelHtml(grid: TableGrid, options: SerializeOptions = {}): st
   const includeLinks = options.includeLinks === "markdown" || options.includeLinks === "all";
   const maxOutputChars = options.maxOutputChars ?? DEFAULT_MAX_OUTPUT_CHARS;
 
-  const headRows: string[] = [];
-  const bodyRows: string[] = [];
-  const footRows: string[] = [];
+  const rows: string[] = [];
+  const sections: CellSection[] = [];
 
   for (let r = 0; r < grid.rowCount; r++) {
     const row = grid.rows[r]!;
@@ -72,17 +79,17 @@ export function toExcelHtml(grid: TableGrid, options: SerializeOptions = {}): st
       cellHtmlParts.push(`<${tag}${attrString}>${content}</${tag}>`);
     }
 
-    const tr = `<tr>${cellHtmlParts.join("")}</tr>`;
-    if (section === "head") headRows.push(tr);
-    else if (section === "foot") footRows.push(tr);
-    else bodyRows.push(tr);
+    rows.push(`<tr>${cellHtmlParts.join("")}</tr>`);
+    sections.push(section);
   }
 
-  const sections: string[] = [];
-  if (headRows.length > 0) sections.push(`<thead>${headRows.join("")}</thead>`);
-  if (bodyRows.length > 0) sections.push(`<tbody>${bodyRows.join("")}</tbody>`);
-  if (footRows.length > 0) sections.push(`<tfoot>${footRows.join("")}</tfoot>`);
+  const count = countRowsWithin(rows, 0, maxOutputChars - WRAPPER_CHARS);
+  if (count === 0) return { value: "", truncated: true };
 
-  const html = `<table>${sections.join("")}</table>`;
-  return truncateOutput(html, maxOutputChars).value;
+  const parts: string[] = [];
+  for (const section of ["head", "body", "foot"] as const) {
+    const inSection = rows.filter((_, r) => r < count && sections[r] === section);
+    if (inSection.length > 0) parts.push(`<t${section}>${inSection.join("")}</t${section}>`);
+  }
+  return { value: `<table>${parts.join("")}</table>`, truncated: count < rows.length };
 }

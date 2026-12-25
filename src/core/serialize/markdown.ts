@@ -1,9 +1,24 @@
-import { DEFAULT_MAX_OUTPUT_CHARS, sanitizeUrl, truncateOutput } from "../security";
+import type { BoundedOutput } from "../security";
+import { DEFAULT_MAX_OUTPUT_CHARS, joinRowsWithin } from "../security";
 import type { CellAlign, GridCell, SerializeOptions, TableGrid } from "../types";
+import { splitByLinks } from "./links";
 
 function escapeMarkdownCell(text: string, multiline: "br" | "space"): string {
-  const escaped = text.replace(/\\/g, "\\\\").replace(/\|/g, "\\|");
-  return multiline === "space" ? escaped.replace(/\n+/g, " ") : escaped.replace(/\n/g, "<br>");
+  return (
+    text
+      .replace(/\\/g, "\\\\")
+      .replace(/\|/g, "\\|")
+      // Cell text must stay text: no live tags, links or images that load when the answer renders.
+      .replace(/<(?=[a-z/!?])/gi, "\\<")
+      .replace(/\](?=\()/g, "\\]")
+      .replace(/(?:\r\n?|\n)+/g, (run) =>
+        multiline === "space" ? " " : "<br>".repeat(run.replace(/\r\n/g, "\n").length)
+      )
+  );
+}
+
+function escapeMarkdownUrl(href: string): string {
+  return href.replace(/[\s()<>|\\]/g, (ch) => `%${ch.charCodeAt(0).toString(16).padStart(2, "0")}`);
 }
 
 function formatCellWithLinks(
@@ -11,18 +26,14 @@ function formatCellWithLinks(
   includeLinks: boolean,
   multiline: "br" | "space"
 ): string {
-  let raw = cell.text;
-  if (includeLinks && cell.links && cell.links.length > 0) {
-    for (const link of cell.links) {
-      const safeHref = sanitizeUrl(link.href);
-      if (!safeHref || !link.text) continue;
-      const mdLink = `[${link.text.replace(/[[\]]/g, "\\$&")}](${safeHref.replace(/[()]/g, "\\$&")})`;
-      if (raw.includes(link.text)) {
-        raw = raw.replace(link.text, mdLink);
-      }
-    }
-  }
-  return escapeMarkdownCell(raw, multiline);
+  if (!includeLinks) return escapeMarkdownCell(cell.text, multiline);
+  return splitByLinks(cell.text, cell.links)
+    .map((part) => {
+      if (!part.href) return escapeMarkdownCell(part.text, multiline);
+      const label = escapeMarkdownCell(part.text.replace(/[[\]]/g, "\0$&"), multiline);
+      return `[${label.replace(/\0/g, "\\")}](${escapeMarkdownUrl(part.href)})`;
+    })
+    .join("");
 }
 
 function alignmentDivider(align: CellAlign | undefined): string {
@@ -93,7 +104,11 @@ function buildHeaderRow(
 }
 
 export function toMarkdown(grid: TableGrid, options: SerializeOptions = {}): string {
-  if (grid.rowCount === 0 || grid.colCount === 0) return "";
+  return toMarkdownBounded(grid, options).value;
+}
+
+export function toMarkdownBounded(grid: TableGrid, options: SerializeOptions): BoundedOutput {
+  if (grid.rowCount === 0 || grid.colCount === 0) return { value: "", truncated: false };
 
   const headerJoiner = options.headerJoiner ?? " / ";
   const multiline = options.multilineInMarkdown ?? "br";
@@ -121,5 +136,5 @@ export function toMarkdown(grid: TableGrid, options: SerializeOptions = {}): str
     lines.push(`| ${cells.join(" | ")} |`);
   }
 
-  return truncateOutput(lines.join("\n"), maxOutputChars).value;
+  return joinRowsWithin(lines, "\n", maxOutputChars);
 }

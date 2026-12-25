@@ -1,6 +1,6 @@
 import { normalizeCellText } from "../core/clean";
 import { copyGrid } from "../core/clipboard";
-import { DEFAULT_MAX_COLS, DEFAULT_MAX_ROWS } from "../core/security";
+import { DEFAULT_MAX_CELLS, DEFAULT_MAX_COLS, DEFAULT_MAX_ROWS } from "../core/security";
 import type {
   CellAlign,
   CellValueType,
@@ -77,6 +77,8 @@ export interface TanStackExtractOptions {
   maxRows?: number;
   /** Maximum columns to extract. Default: 200. */
   maxCols?: number;
+  /** Maximum cells to extract, headers included. Default: 100000. */
+  maxCells?: number;
 }
 
 export interface TanStackCopyOptions extends TanStackExtractOptions, CopyFaithfulOptions {}
@@ -184,14 +186,16 @@ export function extractTanStackTable<TData>(
       valueType: "auto"
     }));
 
-    const covered = new Set<number>();
-    let cursor = 0;
+    // colSpan counts every visible leaf column, also the ignored ones, so walk over all of them.
+    let leaf = 0;
     for (const header of group.headers) {
-      if (ignoredIds.has(header.column.id)) continue;
-      while (covered.has(cursor)) cursor++;
-      if (cursor >= colCount) break;
+      const leaves = visibleColumns.slice(leaf, leaf + (header.colSpan || 1));
+      leaf += header.colSpan || 1;
+      const kept = leaves.flatMap((column) => colIndex.get(column.id) ?? []);
+      const cursor = kept[0];
+      if (cursor === undefined) continue;
 
-      const span = Math.max(1, Math.min(header.colSpan || 1, colCount - cursor));
+      const span = kept.length;
       const label = header.isPlaceholder ? "" : resolveHeaderLabel(header.column);
       const align = header.column.columnDef.meta?.copyAlign;
       if (align && !colAlignments[cursor]) {
@@ -207,7 +211,6 @@ export function extractTanStackTable<TData>(
         align,
         valueType: "auto"
       };
-      covered.add(cursor);
 
       for (let dc = 1; dc < span; dc++) {
         row[cursor + dc] = {
@@ -219,18 +222,17 @@ export function extractTanStackTable<TData>(
           valueType: "auto",
           spannedBy: { row: headerRowCount, col: cursor }
         };
-        covered.add(cursor + dc);
       }
-
-      cursor += span;
     }
 
     outRows.push(row);
     headerRowCount++;
   }
 
-  const rowLimit = Math.min(rawRows.length, maxRows);
-  if (rawRows.length > maxRows) truncated = true;
+  const maxCells = options.maxCells ?? DEFAULT_MAX_CELLS;
+  const rowsInCells = Math.max(0, Math.floor(maxCells / Math.max(1, colCount)) - headerRowCount);
+  const rowLimit = Math.min(rawRows.length, maxRows, rowsInCells);
+  if (rawRows.length > rowLimit) truncated = true;
 
   for (let r = 0; r < rowLimit; r++) {
     const tanRow = rawRows[r]!;

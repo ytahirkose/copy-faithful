@@ -1,8 +1,9 @@
 import { extractTable } from "./grid";
+import type { BoundedOutput } from "./security";
 import { extractSelectionGrid } from "./selection";
-import { toCsv, toTsv } from "./serialize/delimited";
-import { toExcelHtml } from "./serialize/excel-html";
-import { toMarkdown } from "./serialize/markdown";
+import { toCsvBounded, toTsvBounded } from "./serialize/delimited";
+import { toExcelHtmlBounded } from "./serialize/excel-html";
+import { toMarkdownBounded } from "./serialize/markdown";
 import type {
   CopyFaithfulOptions,
   CopyResult,
@@ -18,21 +19,21 @@ type ClipboardItemWithSupports = typeof ClipboardItem & {
 
 function resolvePlainTextFormat(target: CopyTarget, configured?: PlainTextFormat): PlainTextFormat {
   if (target === "markdown" || target === "tsv" || target === "csv") return target;
-  return configured ?? "markdown";
+  return target === "excel" ? "tsv" : (configured ?? "markdown");
 }
 
 function serializePlainText(
   grid: TableGrid,
   format: PlainTextFormat,
   options: CopyFaithfulOptions
-): string {
+): BoundedOutput {
   switch (format) {
     case "tsv":
-      return toTsv(grid, options);
+      return toTsvBounded(grid, options);
     case "csv":
-      return toCsv(grid, options);
+      return toCsvBounded(grid, options);
     default:
-      return toMarkdown(grid, options);
+      return toMarkdownBounded(grid, options);
   }
 }
 
@@ -44,23 +45,23 @@ export function serializeGrid(
   const plainTextFormat = resolvePlainTextFormat(target, options.plainTextFormat);
   const includeWebMarkdown = options.includeWebMarkdown !== false;
 
-  const html = target === "dual" || target === "excel" ? toExcelHtml(grid, options) : "";
-  const plainText =
-    target === "excel" ? toTsv(grid, options) : serializePlainText(grid, plainTextFormat, options);
+  const html = target === "dual" || target === "excel" ? toExcelHtmlBounded(grid, options) : null;
+  const plain = serializePlainText(grid, plainTextFormat, options);
   const markdown =
     includeWebMarkdown && (target === "dual" || target === "markdown")
       ? plainTextFormat === "markdown"
-        ? plainText
-        : toMarkdown(grid, options)
+        ? plain
+        : toMarkdownBounded(grid, options)
       : undefined;
 
   return {
-    html,
-    plainText,
-    markdown,
+    html: html?.value ?? "",
+    plainText: plain.value,
+    markdown: markdown?.value,
     target,
     plainTextFormat,
-    truncated: grid.truncated
+    truncated:
+      grid.truncated || plain.truncated || html?.truncated === true || markdown?.truncated === true
   };
 }
 
@@ -92,16 +93,20 @@ function fallbackExecCopy(payload: SerializedPayload): boolean {
   if (typeof document === "undefined" || typeof document.execCommand !== "function") {
     return false;
   }
+  // Capture on document runs before any page listener, which could otherwise replace the payload.
+  // execCommand() may also return true without firing the event, so only the listener knows.
+  let wrote = false;
   const onCopy = (event: ClipboardEvent): void => {
-    writeToClipboardEvent(event, payload);
+    wrote = writeToClipboardEvent(event, payload);
+    if (wrote) event.stopImmediatePropagation();
   };
-  document.addEventListener("copy", onCopy, { once: true });
+  document.addEventListener("copy", onCopy, { capture: true, once: true });
   try {
-    return document.execCommand("copy");
+    return document.execCommand("copy") && wrote;
   } catch {
     return false;
   } finally {
-    document.removeEventListener("copy", onCopy);
+    document.removeEventListener("copy", onCopy, { capture: true });
   }
 }
 
@@ -143,9 +148,10 @@ async function writePayloadAsync(payload: SerializedPayload): Promise<{ webMarkd
     typeof navigator.clipboard.writeText === "function"
   ) {
     await navigator.clipboard.writeText(payload.plainText);
+    return { webMarkdown: false };
   }
 
-  return { webMarkdown: false };
+  throw new Error("copy-faithful: the browser gave no access to the clipboard");
 }
 
 export async function copyGrid(

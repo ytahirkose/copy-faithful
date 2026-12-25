@@ -77,7 +77,7 @@ describe("serializers", () => {
     table.innerHTML = `
       <thead><tr><th>Group</th><th>Detail</th></tr></thead>
       <tbody>
-        <tr><td rowspan="2">A</td><td>foo|bar\nbaz</td></tr>
+        <tr><td rowspan="2">A</td><td>foo|bar<br>baz</td></tr>
         <tr><td>line2</td></tr>
       </tbody>
     `;
@@ -121,6 +121,8 @@ describe("serializers", () => {
     `;
     const grid = extractTable(table);
     expect(toCsv(grid)).toBe('Name,Quote\r\n"Ada, Lovelace","Said ""hello"""');
-    expect(toMarkdown(grid, { maxOutputChars: 10 }).length).toBe(10);
+    // Whole rows only: half a row is an open quote or a broken tag.
+    expect(toCsv(grid, { maxOutputChars: 20 })).toBe("Name,Quote");
+    expect(toMarkdown(grid, { maxOutputChars: 10 })).toBe("");
   });
 });

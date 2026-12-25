@@ -52,7 +52,7 @@ export function OrdersTable({ children }: { children: React.ReactNode }) {
 - **Dual-format clipboard:** writes clean `<table>` HTML (`text/html`) for Excel/Sheets/Numbers and GFM Markdown (`text/plain` + `web text/markdown` where `ClipboardItem.supports()` allows it) for ChatGPT, Claude, Cursor, Slack, and GitHub.
 - **UI chrome stripping:** removes `<button>`, `<svg>`, `<input>`, `<select>`, `[aria-hidden="true"]`, `[hidden]`, `[role="tooltip"|"menu"|"progressbar"]`, `.sr-only`, and `[data-copy-ignore]`, and drops columns/rows that become empty because they held only chrome.
 - **Data fidelity:** preserves leading zeros (`00482`), short dates (`03/04`), and long numeric IDs using `mso-number-format:'\@'` and `data-sheets-value`; handles `rowspan`/`colspan`, multi-row `<thead>` headers, partial selections, Shadow DOM (`getComposedRanges`), and ARIA `role="grid"` tables.
-- **Smart pass-through:** leaves single-cell text selections and edits inside `<input>`, `<textarea>`, or `contenteditable` untouched.
+- **Smart pass-through:** leaves single-cell text selections and edits inside `<input>`, `<textarea>`, or `contenteditable` untouched, as well as selections that include text outside the table.
 
 ## Declarative HTML Attributes
 

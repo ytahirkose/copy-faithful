@@ -1,8 +1,13 @@
 import type { ComponentPropsWithoutRef, ReactElement, ReactNode, RefObject } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { attachCopyFaithful } from "../core/attach";
+import { attachWithOptions } from "../core/attach";
 import { copyTable } from "../core/clipboard";
-import type { AttachOptions, CopyFaithfulOptions, CopyResult } from "../core/types";
+import type {
+  AttachOptions,
+  CopyFaithfulHandle,
+  CopyFaithfulOptions,
+  CopyResult
+} from "../core/types";
 
 export interface CopyFaithfulProps extends Omit<ComponentPropsWithoutRef<"div">, "onCopy"> {
   children: ReactNode;
@@ -23,45 +28,34 @@ export interface CopyTableButtonProps
 
 export function useCopyFaithful(ref: RefObject<Element | null>, options: AttachOptions = {}): void {
   const optionsRef = useRef<AttachOptions>(options);
+  const attachedRef = useRef<{
+    element: Element;
+    signal: AbortSignal | undefined;
+    handle: CopyFaithfulHandle;
+  } | null>(null);
+
+  // Runs on every commit: the element behind the ref can appear or be replaced at any render.
   useEffect(() => {
     optionsRef.current = options;
+    const element = ref.current;
+    const attached = attachedRef.current;
+    if (attached?.element === element && attached?.signal === options.signal) return;
+
+    attached?.handle.detach();
+    attachedRef.current = element && {
+      element,
+      signal: options.signal,
+      handle: attachWithOptions(element, () => optionsRef.current)
+    };
   });
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: re-attach when primitive option fields change while keeping inline callbacks fresh via optionsRef
-  useEffect(() => {
-    const element = ref.current;
-    if (!element) return;
-
-    const handle = attachCopyFaithful(element, {
-      ...optionsRef.current,
-      onCopy: (result) => {
-        optionsRef.current.onCopy?.(result);
-      }
-    });
-
-    return () => {
-      handle.detach();
-    };
-  }, [
-    ref,
-    options.selector,
-    options.target,
-    options.plainTextFormat,
-    options.formulaGuard,
-    options.preserveLeadingZeros,
-    options.mergedCells,
-    options.headerJoiner,
-    options.multilineInMarkdown,
-    options.includeLinks,
-    options.includeHeaders,
-    options.interceptSingleCell,
-    options.pruneChromeOnlyColumns,
-    options.pruneEmptyRows,
-    options.stripVisuallyHidden,
-    options.preferTimeDatetime,
-    options.googleSheetsMeta,
-    options.includeWebMarkdown
-  ]);
+  useEffect(
+    () => () => {
+      attachedRef.current?.handle.detach();
+      attachedRef.current = null;
+    },
+    []
+  );
 }
 
 export function CopyFaithful(props: CopyFaithfulProps): ReactElement {
@@ -98,9 +92,12 @@ export function CopyTableButton(props: CopyTableButtonProps): ReactElement {
 
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mountedRef = useRef(false);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       if (timerRef.current !== null) {
         clearTimeout(timerRef.current);
       }
@@ -117,12 +114,14 @@ export function CopyTableButton(props: CopyTableButtonProps): ReactElement {
 
       try {
         const result = await copyTable(element, options);
-        setCopied(true);
-        if (timerRef.current !== null) clearTimeout(timerRef.current);
-        timerRef.current = setTimeout(() => {
-          setCopied(false);
-          timerRef.current = null;
-        }, copiedDurationMs);
+        if (mountedRef.current) {
+          setCopied(true);
+          if (timerRef.current !== null) clearTimeout(timerRef.current);
+          timerRef.current = setTimeout(() => {
+            setCopied(false);
+            timerRef.current = null;
+          }, copiedDurationMs);
+        }
         onCopy?.(result);
       } catch (err) {
         onError?.(err);

@@ -1,4 +1,4 @@
-# copy-faithful — Full Reference (v1.0.1)
+# copy-faithful — Full Reference (v1.0.2)
 
 Zero-dependency, ESM-only (`type: "module"`, Node `>=22.12.0`), `"sideEffects": false`.
 
@@ -17,7 +17,7 @@ Unidirectional pipeline producing a pure `TableGrid` intermediate representation
 ## Core Exports (`copy-faithful`)
 
 - `attachCopyFaithful(target?: Document | Element | ShadowRoot | null, options?: AttachOptions): CopyFaithfulHandle`
-- `copyTable(element: Element, options?: CopyFaithfulOptions): Promise<CopyResult>`
+- `copyTable(element: Element, options?: CopyFaithfulOptions): Promise<CopyResult>` (rejects when the browser gives no clipboard access)
 - `copySelection(options?: CopyFaithfulOptions): Promise<CopyResult | null>`
 - `copyGrid(grid: TableGrid, options?: CopyFaithfulOptions, source?: CopyResult["source"]): Promise<CopyResult>`
 - `extractTable(element: Element, options?: ExtractOptions): TableGrid`
@@ -46,6 +46,6 @@ Unidirectional pipeline producing a pure `TableGrid` intermediate representation
 
 - `target: "dual"`, `plainTextFormat: "markdown"`, `formulaGuard: "escape"`, `preserveLeadingZeros: true`, `googleSheetsMeta: true`, `mergedCells: "empty"`, `headerJoiner: " / "`, `multilineInMarkdown: "br"`, `includeLinks: "text"`, `pruneChromeOnlyColumns: true`, `pruneEmptyRows: true`, `stripVisuallyHidden: true`, `interceptSingleCell: false`.
 - OWASP CWE-1236: prefixes `'`, forces `mso-number-format:'\@'` for `=`, `@`, `\t`, `\r`, and non-numeric `+`/`-`, while preserving signed numeric/currency strings (`-149.90`, `-$45.00`, `-12.5%`, `($45.00)`).
-- Strips C0 controls (except `\t`, `\n`), zero-width chars, and bidi overrides/isolates (`U+202A–U+202E`, `U+2066–U+2069`).
+- Strips C0 controls (except `\t`, `\n`), zero-width chars (joiners stay in emoji and Arabic/Indic text), bidi controls, and Unicode tag characters.
 - URL allowlist: `http:`, `https:`, `mailto:`. Rejects `javascript:`, `data:`, `vbscript:`.
 - Default bounds: `maxRows: 5000`, `maxCols: 200`, `maxCells: 100000`, `maxOutputChars: 2000000`.
