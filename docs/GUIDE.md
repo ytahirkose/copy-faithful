@@ -1,6 +1,6 @@
-# copy-faithful Guide (v1.0.0)
+# copy-faithful Guide (v1.0.1)
 
-Complete configuration reference, recipes, and edge-case behavior for `copy-faithful` v1.0.0.
+Complete configuration reference, recipes, and edge-case behavior for `copy-faithful` v1.0.1.
 
 ## Why Dual-Format Clipboard?
 

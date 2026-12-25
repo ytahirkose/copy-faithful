@@ -36,6 +36,41 @@ describe("extractTable", () => {
     expect(grid.rows[1]?.map((c) => c.text)).toEqual(["00482", ""]);
   });
 
+  it("prunes checkbox and Actions columns even when tfoot has plain empty spacer cells", () => {
+    const table = document.createElement("table");
+    table.innerHTML = `
+      <thead>
+        <tr>
+          <th><input type="checkbox" aria-label="Select all" /></th>
+          <th>Invoice</th>
+          <th>Amount</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><input type="checkbox" /></td>
+          <td>00482</td>
+          <td>100.00</td>
+          <td><button>Edit</button><button>Delete</button></td>
+        </tr>
+      </tbody>
+      <tfoot>
+        <tr>
+          <td></td>
+          <td>Net Total</td>
+          <td>100.00</td>
+          <td></td>
+        </tr>
+      </tfoot>
+    `;
+
+    const grid = extractTable(table);
+    expect(grid.colCount).toBe(2);
+    expect(grid.rows[0]?.map((c) => c.text)).toEqual(["Invoice", "Amount"]);
+    expect(grid.rows[2]?.map((c) => c.text)).toEqual(["Net Total", "100.00"]);
+  });
+
   it("prunes chrome-only header filter rows", () => {
     const table = document.createElement("table");
     table.innerHTML = `

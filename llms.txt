@@ -1,4 +1,4 @@
-# copy-faithful (v1.0.0)
+# copy-faithful (v1.0.1)
 
 > Zero-dependency TypeScript library making copied web tables and ARIA grids faithful to the data: one `Ctrl/Cmd+C` writes clean Excel/Sheets HTML (`text/html`) and clean GFM Markdown (`text/plain` + feature-detected `web text/markdown`) while stripping buttons, icons, checkboxes, tooltips, and hidden chrome.
 

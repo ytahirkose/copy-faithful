@@ -1,6 +1,6 @@
 {
   "name": "copy-faithful",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Make copying web tables faithful to the data: a single Ctrl/Cmd+C puts clean, typed cells on the clipboard for Excel/Sheets and clean GFM Markdown for AI chats, stripping buttons, icons, checkboxes, and hidden UI chrome. Zero dependencies, ESM-only.",
   "type": "module",
   "types": "./dist/index.d.ts",

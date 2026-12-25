@@ -323,8 +323,16 @@ export function extractTableInternal(
       if (colOrigins.length === 0) continue;
 
       if (hasKeptBodyOrFoot) {
-        const bodyOrFoot = colOrigins.filter((o) => o.cell.section !== "head");
-        if (bodyOrFoot.length > 0 && bodyOrFoot.every((o) => o.cell.chromeOnly === true)) {
+        const bodyCells = colOrigins.filter((o) => o.cell.section === "body");
+        const footCells = colOrigins.filter((o) => o.cell.section === "foot");
+        const bodyIsChromeOnly =
+          bodyCells.length > 0
+            ? bodyCells.every((o) => o.cell.chromeOnly === true)
+            : footCells.length > 0 && footCells.every((o) => o.cell.chromeOnly === true);
+        const footIsSafeToDrop = footCells.every(
+          (o) => o.cell.chromeOnly === true || o.cell.text === ""
+        );
+        if (bodyIsChromeOnly && footIsSafeToDrop) {
           // Ensure header cell for this column does not contain real data text unless it's blank/chrome.
           const headSingle = colOrigins.filter((o) => o.cell.section === "head");
           const headersOkToDrop =

@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.0.1] - 2026-12-25
+
+- Fix chrome-only column pruning when `<tfoot>` contains plain empty spacer cells (`<td></td>`), so checkbox and `Actions` columns are pruned cleanly while preserving footer totals.
+- Polish interactive demo: remove redundant `data-copy-value` from decorative status dots alongside visible text, and widen the desktop grid layout so action buttons never clip at `1280px`.
+- Add demo preview screenshot to `README.md`.
+
 ## [1.0.0] - 2026-12-25
 
 - Initial release of `copy-faithful` with zero runtime dependencies and ESM-only exports.

@@ -9,6 +9,8 @@ Make copying web tables faithful to the data: one `Ctrl/Cmd+C` puts clean, typed
 
 [Demo](https://ytahirkose.github.io/copy-faithful/) · [Guide](https://github.com/ytahirkose/copy-faithful/blob/main/docs/GUIDE.md) · [Security](https://github.com/ytahirkose/copy-faithful/blob/main/SECURITY.md) · [Changelog](https://github.com/ytahirkose/copy-faithful/blob/main/CHANGELOG.md)
 
+![copy-faithful demo: Excel HTML and GFM Markdown preview](https://raw.githubusercontent.com/ytahirkose/copy-faithful/main/docs/demo-preview.png)
+
 ## Install
 
 ```bash
