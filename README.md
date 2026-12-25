@@ -15,7 +15,11 @@ Make copying web tables faithful to the data: one `Ctrl/Cmd+C` puts clean, typed
 
 ```bash
 npm install copy-faithful
+# Or add the shadcn/ui block:
+npx shadcn@latest add https://raw.githubusercontent.com/ytahirkose/copy-faithful/main/registry/copy-table.json
 ```
+
+Want to try it on any existing SaaS table right now? Drag the **1-click bookmarklet** from the [live demo](https://ytahirkose.github.io/copy-faithful/) to your bookmarks bar.
 
 ## Quick Start
 

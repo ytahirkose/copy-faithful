@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.0.3] - 2026-12-25
+
+- Add shadcn v4 custom registry component block (`registry/copy-table.json`) wrapping `<CopyFaithful>` and `<CopyTableButton>` with `@/components/ui/button`.
+- Add 1-click browser bookmarklet to the live demo so users can try `copy-faithful` on any web page without installing a package.
+
 ## [1.0.2] - 2026-12-25
 
 ### Security

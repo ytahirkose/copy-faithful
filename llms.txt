@@ -1,4 +1,4 @@
-# copy-faithful (v1.0.2)
+# copy-faithful (v1.0.3)
 
 > Zero-dependency TypeScript library making copied web tables and ARIA grids faithful to the data: one `Ctrl/Cmd+C` writes clean Excel/Sheets HTML (`text/html`) and clean GFM Markdown (`text/plain` + feature-detected `web text/markdown`) while stripping buttons, icons, checkboxes, tooltips, and hidden chrome.
 
@@ -12,6 +12,7 @@
 - [AGENTS.md](./AGENTS.md): Integration rules for AI coding agents
 - [SECURITY.md](./SECURITY.md): CWE-1236 formula guard, bidi stripping, URL allowlist, bounds
 - [SKILL.md](./skills/copy-faithful/SKILL.md): Step-by-step agent skill
+- [registry/copy-table.json](./registry/copy-table.json): shadcn v4 custom registry block (`<ShadcnCopyTable>`)
 
 ## Entrypoints
 

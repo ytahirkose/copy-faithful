@@ -1,6 +1,6 @@
-# AGENTS.md — Integration Rules for `copy-faithful` (v1.0.2)
+# AGENTS.md — Integration Rules for `copy-faithful` (v1.0.3)
 
-Rules for AI coding agents integrating **`copy-faithful` v1.0.2** into web or React apps.
+Rules for AI coding agents integrating **`copy-faithful` v1.0.3** into web or React apps.
 
 1. **Keep `formulaGuard: "escape"` (default)** whenever tables render user-supplied or API-backed text so copied data cannot trigger spreadsheet formula injection (CWE-1236). Valid negative financial numbers remain untouched.
 2. **Never copy raw `innerHTML` around `copy-faithful`.** Let `toExcelHtml()` construct minimal escaped HTML from the `TableGrid` IR.

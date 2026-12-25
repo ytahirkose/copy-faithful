@@ -1,0 +1,17 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "copy-table",
+  "type": "registry:component",
+  "title": "Copy Faithful Table",
+  "description": "Wrap any React or shadcn table with clean Excel HTML + GFM Markdown clipboard copying and a ready-to-use Copy button.",
+  "dependencies": ["copy-faithful"],
+  "registryDependencies": ["button"],
+  "files": [
+    {
+      "path": "components/copy-table.tsx",
+      "type": "registry:component",
+      "target": "components/copy-table.tsx",
+      "content": "\"use client\";\n\nimport { type ReactNode, useRef } from \"react\";\nimport type { AttachOptions, CopyFaithfulOptions, CopyResult } from \"copy-faithful\";\nimport { CopyFaithful, CopyTableButton } from \"copy-faithful/react\";\nimport { buttonVariants } from \"@/components/ui/button\";\n\nexport interface ShadcnCopyTableProps {\n  children: (tableRef: React.RefObject<HTMLTableElement | null>) => ReactNode;\n  options?: CopyFaithfulOptions;\n  attachOptions?: AttachOptions;\n  onCopy?: (result: CopyResult) => void;\n  buttonLabel?: ReactNode;\n  copiedLabel?: ReactNode;\n  className?: string;\n}\n\nexport function ShadcnCopyTable({\n  children,\n  options,\n  attachOptions,\n  onCopy,\n  buttonLabel = \"Copy table\",\n  copiedLabel = \"Copied\",\n  className\n}: ShadcnCopyTableProps) {\n  const tableRef = useRef<HTMLTableElement>(null);\n\n  return (\n    <CopyFaithful options={attachOptions} onCopy={onCopy} className={className}>\n      <div className=\"mb-2 flex justify-end\">\n        <CopyTableButton\n          target={tableRef}\n          options={options}\n          onCopy={onCopy}\n          copiedLabel={copiedLabel}\n          className={buttonVariants({ variant: \"outline\", size: \"sm\" })}\n        >\n          {buttonLabel}\n        </CopyTableButton>\n      </div>\n      {children(tableRef)}\n    </CopyFaithful>\n  );\n}\n"
+    }
+  ]
+}

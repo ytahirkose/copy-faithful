@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>copy-faithful v1.0.2 — Clean Table Copy for Excel &amp; AI</title>
+    <title>copy-faithful v1.0.3 — Clean Table Copy for Excel &amp; AI</title>
     <style>
       :root {
         --bg: #070b14;
@@ -350,13 +350,49 @@
         text-decoration: none;
         font-size: 13px;
       }
+
+      .bookmarklet-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-top: 14px;
+        padding: 10px 12px;
+        border: 1px dashed #334155;
+        border-radius: 10px;
+        background: #0b1120;
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .bookmarklet-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+
+      a.bookmarklet-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 5px 11px;
+        border-radius: 999px;
+        border: 1px solid var(--accent);
+        background: rgba(56, 189, 248, 0.14);
+        color: #e0f2fe;
+        font-size: 12px;
+        font-weight: 600;
+        text-decoration: none;
+        cursor: grab;
+      }
     </style>
   </head>
   <body>
     <header>
       <div class="brand">
         <h1>copy-faithful</h1>
-        <span class="pill">copy-faithful v1.0.2</span>
+        <span class="pill">copy-faithful v1.0.3</span>
         <span class="pill">0 deps</span>
         <a class="header-link" href="https://github.com/ytahirkose/copy-faithful">GitHub</a>
         <a class="header-link" href="https://www.npmjs.com/package/copy-faithful">npm</a>
@@ -544,6 +580,16 @@
             </div>
           </div>
         </div>
+
+        <div class="bookmarklet-bar">
+          <span>
+            <strong>Try on any site:</strong> drag this bookmarklet to your bookmarks bar to toggle clean copy on Stripe, Jira, or any SaaS table.
+          </span>
+          <div class="bookmarklet-actions">
+            <a id="bookmarklet-link" class="bookmarklet-pill" href="#bookmarklet">Copy-Faithful</a>
+            <button id="btn-copy-bookmarklet" type="button">Copy bookmarklet</button>
+          </div>
+        </div>
       </section>
 
       <section class="card preview-grid">
@@ -725,6 +771,28 @@
 
       rebind();
       previewActive();
+
+      const bookmarkletCode =
+        "javascript:(async()=>{const t=m=>{const d=document.createElement('div');d.textContent=m;d.style.cssText='position:fixed;bottom:20px;right:20px;z-index:2147483647;background:#0f172a;color:#f8fafc;border:1px solid #38bdf8;border-radius:8px;padding:10px 14px;font:13px/1.4 system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.35)';document.body.appendChild(d);setTimeout(()=>d.remove(),2600)};if(window.__copyFaithfulHandle){window.__copyFaithfulHandle.detach();delete window.__copyFaithfulHandle;t('copy-faithful disabled');return}const m=await import('https://cdn.jsdelivr.net/npm/copy-faithful@1/dist/index.js');window.__copyFaithfulHandle=m.attachCopyFaithful(document);t('copy-faithful active — select table cells & press Ctrl/Cmd+C')})();";
+
+      const bookmarkletLink = document.getElementById("bookmarklet-link");
+      const copyBookmarkletBtn = document.getElementById("btn-copy-bookmarklet");
+      bookmarkletLink.setAttribute("href", bookmarkletCode);
+      bookmarkletLink.addEventListener("click", (e) => {
+        e.preventDefault();
+        statusMsg.textContent = "Drag the Copy-Faithful pill to your bookmarks bar, or click Copy bookmarklet.";
+      });
+      copyBookmarkletBtn.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(bookmarkletCode);
+          copyBookmarkletBtn.textContent = "Copied!";
+        } catch {
+          copyBookmarkletBtn.textContent = "Copy failed";
+        }
+        setTimeout(() => {
+          copyBookmarkletBtn.textContent = "Copy bookmarklet";
+        }, 1500);
+      });
     </script>
   </body>
 </html>

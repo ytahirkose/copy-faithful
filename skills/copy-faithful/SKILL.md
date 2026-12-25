@@ -3,7 +3,7 @@ name: copy-faithful
 description: Wire dual-format table copy (clean Excel/Sheets HTML + clean GFM Markdown for AI chats) into web, React, or TanStack Table apps with zero runtime dependencies.
 ---
 
-# `copy-faithful` Integration Skill (v1.0.2)
+# `copy-faithful` Integration Skill (v1.0.3)
 
 1. Choose the entrypoint:
    - Vanilla / DOM / SSR serializers: `copy-faithful` (`attachCopyFaithful`, `copyTable`, `extractTable`, `toMarkdown`, `toExcelHtml`, `toCsv`, `toTsv`).
