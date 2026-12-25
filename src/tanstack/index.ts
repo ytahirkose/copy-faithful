@@ -1,0 +1,287 @@
+import { normalizeCellText } from "../core/clean";
+import { copyGrid } from "../core/clipboard";
+import { DEFAULT_MAX_COLS, DEFAULT_MAX_ROWS } from "../core/security";
+import type {
+  CellAlign,
+  CellValueType,
+  CopyFaithfulOptions,
+  CopyResult,
+  GridCell,
+  TableGrid
+} from "../core/types";
+
+export interface TanStackColumnMeta<TData = unknown> {
+  copyIgnore?: boolean;
+  copyFormat?: CellValueType;
+  copyAlign?: CellAlign;
+  copyHeader?: string;
+  copyValue?: (rowOriginal: TData, row: TanStackRowLike<TData>) => unknown;
+}
+
+export interface TanStackColumnDefLike<TData = unknown> {
+  header?: unknown;
+  meta?: TanStackColumnMeta<TData>;
+}
+
+export interface TanStackColumnLike<TData = unknown> {
+  id: string;
+  columnDef: TanStackColumnDefLike<TData>;
+  getIsVisible?: () => boolean;
+}
+
+export interface TanStackHeaderLike<TData = unknown> {
+  id: string;
+  isPlaceholder: boolean;
+  colSpan: number;
+  rowSpan: number;
+  column: TanStackColumnLike<TData>;
+}
+
+export interface TanStackHeaderGroupLike<TData = unknown> {
+  id: string;
+  headers: readonly TanStackHeaderLike<TData>[];
+}
+
+export interface TanStackCellLike<TData = unknown> {
+  id: string;
+  column: TanStackColumnLike<TData>;
+  getValue: () => unknown;
+}
+
+export interface TanStackRowLike<TData = unknown> {
+  id: string;
+  original: TData;
+  getVisibleCells: () => readonly TanStackCellLike<TData>[];
+}
+
+export interface TanStackRowModelLike<TData = unknown> {
+  rows: readonly TanStackRowLike<TData>[];
+}
+
+export interface TanStackTableLike<TData = unknown> {
+  getHeaderGroups: () => readonly TanStackHeaderGroupLike<TData>[];
+  getRowModel: () => TanStackRowModelLike<TData>;
+  getCoreRowModel?: () => TanStackRowModelLike<TData>;
+  getFilteredRowModel?: () => TanStackRowModelLike<TData>;
+  getSelectedRowModel?: () => TanStackRowModelLike<TData>;
+  getPaginationRowModel?: () => TanStackRowModelLike<TData>;
+  getPrePaginationRowModel?: () => TanStackRowModelLike<TData>;
+}
+
+export type TanStackCopyScope = "filtered" | "page" | "selected" | "all";
+
+export interface TanStackExtractOptions {
+  /** Which rows to extract from the table instance. Default: "filtered". */
+  scope?: TanStackCopyScope;
+  /** Maximum rows to extract. Default: 5000. */
+  maxRows?: number;
+  /** Maximum columns to extract. Default: 200. */
+  maxCols?: number;
+}
+
+export interface TanStackCopyOptions extends TanStackExtractOptions, CopyFaithfulOptions {}
+
+function formatScalarValue(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? "" : value.toISOString();
+  }
+  if (typeof value === "string") return normalizeCellText(value);
+  if (typeof value === "number" || typeof value === "boolean" || typeof value === "bigint") {
+    return String(value);
+  }
+  if (Array.isArray(value)) {
+    return normalizeCellText(
+      value
+        .map((item) => formatScalarValue(item))
+        .filter(Boolean)
+        .join(", ")
+    );
+  }
+  return normalizeCellText(String(value));
+}
+
+function resolveHeaderLabel<TData>(column: TanStackColumnLike<TData>): string {
+  const metaHeader = column.columnDef.meta?.copyHeader;
+  if (typeof metaHeader === "string") return normalizeCellText(metaHeader);
+  const raw = column.columnDef.header;
+  if (typeof raw === "string" || typeof raw === "number") return normalizeCellText(String(raw));
+  return normalizeCellText(column.id);
+}
+
+function selectRows<TData>(
+  table: TanStackTableLike<TData>,
+  scope: TanStackCopyScope
+): readonly TanStackRowLike<TData>[] {
+  switch (scope) {
+    case "all":
+      return table.getCoreRowModel?.().rows ?? table.getRowModel().rows;
+    case "selected":
+      return table.getSelectedRowModel?.().rows ?? [];
+    case "page":
+      return table.getPaginationRowModel?.().rows ?? table.getRowModel().rows;
+    default:
+      return (
+        table.getPrePaginationRowModel?.().rows ??
+        table.getFilteredRowModel?.().rows ??
+        table.getRowModel().rows
+      );
+  }
+}
+
+export function extractTanStackTable<TData>(
+  table: TanStackTableLike<TData>,
+  options: TanStackExtractOptions = {}
+): TableGrid {
+  const scope = options.scope ?? "filtered";
+  const maxRows = options.maxRows ?? DEFAULT_MAX_ROWS;
+  const maxCols = options.maxCols ?? DEFAULT_MAX_COLS;
+
+  const headerGroups = table.getHeaderGroups();
+  const rawRows = selectRows(table, scope);
+
+  const visibleColumns =
+    rawRows[0]?.getVisibleCells().map((c) => c.column) ??
+    headerGroups[headerGroups.length - 1]?.headers.map((h) => h.column) ??
+    [];
+
+  const ignoredIds = new Set<string>();
+  const keptColumnIds: string[] = [];
+  for (const col of visibleColumns) {
+    if (col.columnDef.meta?.copyIgnore === true) {
+      ignoredIds.add(col.id);
+      continue;
+    }
+    if (keptColumnIds.length < maxCols) {
+      keptColumnIds.push(col.id);
+    }
+  }
+
+  const colCount = keptColumnIds.length;
+  const colIndex = new Map<string, number>();
+  for (let i = 0; i < keptColumnIds.length; i++) {
+    colIndex.set(keptColumnIds[i]!, i);
+  }
+
+  let truncated = visibleColumns.length - ignoredIds.size > maxCols;
+  const outRows: GridCell[][] = [];
+  const colAlignments: (CellAlign | undefined)[] = Array.from(
+    { length: colCount },
+    () => undefined
+  );
+
+  // Build header rows from getHeaderGroups() while filtering ignored columns.
+  let headerRowCount = 0;
+  for (const group of headerGroups) {
+    if (colCount === 0) break;
+
+    const row: GridCell[] = Array.from({ length: colCount }, () => ({
+      text: "",
+      section: "head",
+      isHeader: true,
+      rowSpan: 1,
+      colSpan: 1,
+      valueType: "auto"
+    }));
+
+    const covered = new Set<number>();
+    let cursor = 0;
+    for (const header of group.headers) {
+      if (ignoredIds.has(header.column.id)) continue;
+      while (covered.has(cursor)) cursor++;
+      if (cursor >= colCount) break;
+
+      const span = Math.max(1, Math.min(header.colSpan || 1, colCount - cursor));
+      const label = header.isPlaceholder ? "" : resolveHeaderLabel(header.column);
+      const align = header.column.columnDef.meta?.copyAlign;
+      if (align && !colAlignments[cursor]) {
+        colAlignments[cursor] = align;
+      }
+
+      row[cursor] = {
+        text: label,
+        section: "head",
+        isHeader: true,
+        rowSpan: 1,
+        colSpan: span,
+        align,
+        valueType: "auto"
+      };
+      covered.add(cursor);
+
+      for (let dc = 1; dc < span; dc++) {
+        row[cursor + dc] = {
+          text: label,
+          section: "head",
+          isHeader: true,
+          rowSpan: 1,
+          colSpan: 1,
+          valueType: "auto",
+          spannedBy: { row: headerRowCount, col: cursor }
+        };
+        covered.add(cursor + dc);
+      }
+
+      cursor += span;
+    }
+
+    outRows.push(row);
+    headerRowCount++;
+  }
+
+  const rowLimit = Math.min(rawRows.length, maxRows);
+  if (rawRows.length > maxRows) truncated = true;
+
+  for (let r = 0; r < rowLimit; r++) {
+    const tanRow = rawRows[r]!;
+    const outRow: GridCell[] = Array.from({ length: colCount }, () => ({
+      text: "",
+      section: "body",
+      isHeader: false,
+      rowSpan: 1,
+      colSpan: 1,
+      valueType: "auto"
+    }));
+
+    for (const cell of tanRow.getVisibleCells()) {
+      const colPos = colIndex.get(cell.column.id);
+      if (colPos === undefined) continue;
+
+      const meta = cell.column.columnDef.meta;
+      const rawValue = meta?.copyValue ? meta.copyValue(tanRow.original, tanRow) : cell.getValue();
+      const align = meta?.copyAlign;
+      if (align && !colAlignments[colPos]) {
+        colAlignments[colPos] = align;
+      }
+
+      outRow[colPos] = {
+        text: formatScalarValue(rawValue),
+        section: "body",
+        isHeader: false,
+        rowSpan: 1,
+        colSpan: 1,
+        align,
+        valueType: meta?.copyFormat ?? "auto"
+      };
+    }
+
+    outRows.push(outRow);
+  }
+
+  return {
+    rows: outRows,
+    rowCount: outRows.length,
+    colCount,
+    headerRowCount,
+    colAlignments,
+    truncated
+  };
+}
+
+export async function copyTanStackTable<TData>(
+  table: TanStackTableLike<TData>,
+  options: TanStackCopyOptions = {}
+): Promise<CopyResult> {
+  const grid = extractTanStackTable(table, options);
+  return copyGrid(grid, options, "tanstack");
+}

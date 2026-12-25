@@ -1,0 +1,7 @@
+{
+  // The library runs in browsers: no Node types here, so a Node global in it is a type error.
+  "extends": "./tsconfig.build.json",
+  "compilerOptions": { "types": [] },
+  "exclude": [],
+  "include": ["src/index.ts", "src/react/index.tsx", "src/tanstack/index.ts"]
+}

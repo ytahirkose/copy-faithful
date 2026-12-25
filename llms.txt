@@ -1,0 +1,27 @@
+# copy-faithful (v1.0.0)
+
+> Zero-dependency TypeScript library making copied web tables and ARIA grids faithful to the data: one `Ctrl/Cmd+C` writes clean Excel/Sheets HTML (`text/html`) and clean GFM Markdown (`text/plain` + feature-detected `web text/markdown`) while stripping buttons, icons, checkboxes, tooltips, and hidden chrome.
+
+- Live Demo: https://ytahirkose.github.io/copy-faithful/
+- Full Guide: https://github.com/ytahirkose/copy-faithful/blob/main/docs/GUIDE.md
+
+## Documentation & Assets
+
+- [llms-full.txt](./llms-full.txt): Complete API signatures, options, HTML attributes, and recipes
+- [README.md](./README.md): Install and quick start
+- [AGENTS.md](./AGENTS.md): Integration rules for AI coding agents
+- [SECURITY.md](./SECURITY.md): CWE-1236 formula guard, bidi stripping, URL allowlist, bounds
+- [SKILL.md](./skills/copy-faithful/SKILL.md): Step-by-step agent skill
+
+## Entrypoints
+
+- `copy-faithful`: `attachCopyFaithful`, `copyTable`, `copySelection`, `copyGrid`, `extractTable`, `clipGrid`, `serializeGrid`, `toMarkdown`, `toExcelHtml`, `toTsv`, `toCsv`, `VERSION`
+- `copy-faithful/react`: `<CopyFaithful>`, `<CopyTableButton>`, `useCopyFaithful` (`"use client"`)
+- `copy-faithful/tanstack`: `extractTanStackTable`, `copyTanStackTable` (zero-dep structural adapter)
+
+## Quick Pattern
+
+```ts
+import { attachCopyFaithful } from "copy-faithful";
+const handle = attachCopyFaithful(container, { plainTextFormat: "markdown", formulaGuard: "escape" });
+```

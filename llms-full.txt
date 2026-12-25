@@ -1,0 +1,51 @@
+# copy-faithful — Full Reference (v1.0.0)
+
+Zero-dependency, ESM-only (`type: "module"`, Node `>=22.12.0`), `"sideEffects": false`.
+
+## Architecture
+
+Unidirectional pipeline producing a pure `TableGrid` intermediate representation:
+`DOM / Selection / TanStack -> cleanCellElement -> 2D matrix + pruning -> TableGrid -> excel-html / markdown / tsv / csv -> Clipboard`
+
+## Declarative HTML Attributes
+
+- `data-copy-ignore`: exclude element and subtree (unless `"false"`).
+- `data-copy-value="..."`: override text content on a cell or descendant chrome element.
+- `data-copy-format="auto" | "text" | "number" | "date" | "raw"`: force spreadsheet type behavior.
+- `data-copy-faithful="off"`: opt a table/grid out of interception.
+
+## Core Exports (`copy-faithful`)
+
+- `attachCopyFaithful(target?: Document | Element | ShadowRoot | null, options?: AttachOptions): CopyFaithfulHandle`
+- `copyTable(element: Element, options?: CopyFaithfulOptions): Promise<CopyResult>`
+- `copySelection(options?: CopyFaithfulOptions): Promise<CopyResult | null>`
+- `copyGrid(grid: TableGrid, options?: CopyFaithfulOptions, source?: CopyResult["source"]): Promise<CopyResult>`
+- `extractTable(element: Element, options?: ExtractOptions): TableGrid`
+- `clipGrid(grid: TableGrid, minRow: number, maxRow: number, minCol: number, maxCol: number, includeHeaders?: boolean): TableGrid`
+- `serializeGrid(grid: TableGrid, options?: CopyFaithfulOptions): SerializedPayload`
+- `toExcelHtml(grid: TableGrid, options?: SerializeOptions): string`
+- `toMarkdown(grid: TableGrid, options?: SerializeOptions): string`
+- `toTsv(grid: TableGrid, options?: SerializeOptions): string`
+- `toCsv(grid: TableGrid, options?: SerializeOptions): string`
+- `VERSION: string`
+
+## React Exports (`copy-faithful/react`, `"use client"`)
+
+- `useCopyFaithful(ref: RefObject<Element | null>, options?: AttachOptions): void`
+- `CopyFaithful({ children, options?, onCopy?, ...divProps })`
+- `CopyTableButton({ target, options?, onCopy?, onError?, copiedLabel?, copiedDurationMs?, children?, ...buttonProps })`
+
+## TanStack Table Exports (`copy-faithful/tanstack`)
+
+- `extractTanStackTable<TData>(table: TanStackTableLike<TData>, options?: TanStackExtractOptions): TableGrid`
+- `copyTanStackTable<TData>(table: TanStackTableLike<TData>, options?: TanStackCopyOptions): Promise<CopyResult>`
+- `scope`: `"filtered" | "page" | "selected" | "all"` (default `"filtered"`).
+- Column `meta`: `{ copyIgnore?, copyFormat?, copyAlign?, copyHeader?, copyValue?(rowOriginal, row) }`.
+
+## Defaults & Security
+
+- `target: "dual"`, `plainTextFormat: "markdown"`, `formulaGuard: "escape"`, `preserveLeadingZeros: true`, `googleSheetsMeta: true`, `mergedCells: "empty"`, `headerJoiner: " / "`, `multilineInMarkdown: "br"`, `includeLinks: "text"`, `pruneChromeOnlyColumns: true`, `pruneEmptyRows: true`, `stripVisuallyHidden: true`, `interceptSingleCell: false`.
+- OWASP CWE-1236: prefixes `'`, forces `mso-number-format:'\@'` for `=`, `@`, `\t`, `\r`, and non-numeric `+`/`-`, while preserving signed numeric/currency strings (`-149.90`, `-$45.00`, `-12.5%`, `($45.00)`).
+- Strips C0 controls (except `\t`, `\n`), zero-width chars, and bidi overrides/isolates (`U+202A–U+202E`, `U+2066–U+2069`).
+- URL allowlist: `http:`, `https:`, `mailto:`. Rejects `javascript:`, `data:`, `vbscript:`.
+- Default bounds: `maxRows: 5000`, `maxCols: 200`, `maxCells: 100000`, `maxOutputChars: 2000000`.

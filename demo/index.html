@@ -1,0 +1,730 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>copy-faithful v1.0.0 — Clean Table Copy for Excel &amp; AI</title>
+    <style>
+      :root {
+        --bg: #070b14;
+        --panel: #0f172a;
+        --panel-alt: #162033;
+        --border: #263449;
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+        --accent: #38bdf8;
+        --accent-strong: #0284c7;
+        --ok: #22c55e;
+        --warn: #f59e0b;
+        --danger: #f43f5e;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: radial-gradient(circle at top left, #101d35, var(--bg) 60%);
+        color: var(--text);
+        font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        line-height: 1.5;
+      }
+
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 14px 24px;
+        border-bottom: 1px solid var(--border);
+        background: rgba(15, 23, 42, 0.88);
+        backdrop-filter: blur(8px);
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .brand h1 {
+        margin: 0;
+        font-size: 18px;
+        letter-spacing: -0.02em;
+      }
+
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 2px 10px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: var(--panel-alt);
+        color: var(--accent);
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+
+      select,
+      button {
+        font: inherit;
+        font-size: 13px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--panel-alt);
+        color: var(--text);
+        padding: 6px 12px;
+        cursor: pointer;
+      }
+
+      button.primary {
+        background: var(--accent-strong);
+        border-color: var(--accent);
+        font-weight: 600;
+      }
+
+      button.toggle-on {
+        background: rgba(34, 197, 94, 0.16);
+        border-color: rgba(34, 197, 94, 0.6);
+        color: #86efac;
+        font-weight: 600;
+      }
+
+      button.toggle-off {
+        background: rgba(244, 63, 94, 0.16);
+        border-color: rgba(244, 63, 94, 0.6);
+        color: #fda4af;
+        font-weight: 600;
+      }
+
+      main {
+        max-width: 1280px;
+        margin: 0 auto;
+        padding: 20px 24px 64px;
+        display: grid;
+        grid-template-columns: 1.05fr 0.95fr;
+        gap: 18px;
+      }
+
+      @media (max-width: 980px) {
+        main {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .card {
+        min-width: 0;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 16px;
+        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+      }
+
+      .tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-bottom: 12px;
+      }
+
+      .tab {
+        padding: 5px 11px;
+        font-size: 12px;
+        border-radius: 8px;
+      }
+
+      .tab.active {
+        background: var(--accent-strong);
+        border-color: var(--accent);
+        color: #fff;
+        font-weight: 600;
+      }
+
+      .muted {
+        color: var(--muted);
+        font-size: 13px;
+        margin: 0 0 12px;
+      }
+
+      .table-wrap {
+        overflow-x: auto;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: #0b1120;
+      }
+
+      table.demo-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+      }
+
+      table.demo-table th,
+      table.demo-table td {
+        padding: 9px 10px;
+        border-bottom: 1px solid #1e293b;
+        text-align: left;
+        vertical-align: middle;
+        white-space: nowrap;
+      }
+
+      table.demo-table thead th {
+        background: #131c2e;
+        font-weight: 600;
+        color: #e2e8f0;
+      }
+
+      table.demo-table tfoot td {
+        background: #111827;
+        font-weight: 600;
+        border-bottom: 0;
+      }
+
+      .th-inner {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .icon-btn {
+        padding: 2px 6px;
+        font-size: 11px;
+        border-radius: 6px;
+        background: #1e293b;
+        border: 1px solid #334155;
+        color: #cbd5e1;
+      }
+
+      .icon-btn.danger {
+        color: #fda4af;
+      }
+
+      .status {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 999px;
+        display: inline-block;
+      }
+
+      .dot.paid {
+        background: var(--ok);
+      }
+
+      .dot.pending {
+        background: var(--warn);
+      }
+
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+      }
+
+      .aria-grid {
+        display: grid;
+        grid-template-columns: 36px 1.2fr 0.9fr 0.9fr 110px;
+        font-size: 13px;
+      }
+
+      .aria-row {
+        display: contents;
+      }
+
+      .aria-cell {
+        padding: 9px 10px;
+        border-bottom: 1px solid #1e293b;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .aria-header {
+        background: #131c2e;
+        font-weight: 600;
+      }
+
+      .aria-filter {
+        background: #0f172a;
+      }
+
+      .aria-filter input {
+        width: 100%;
+        padding: 4px 6px;
+        border-radius: 6px;
+        border: 1px solid #334155;
+        background: #020617;
+        color: var(--text);
+        font-size: 12px;
+      }
+
+      .preview-grid {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .sheet-box {
+        background: #ffffff;
+        color: #111827;
+        border-radius: 10px;
+        padding: 10px;
+        overflow-x: auto;
+        border: 1px solid #cbd5e1;
+      }
+
+      .sheet-box table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+        font-family: Calibri, Arial, sans-serif;
+      }
+
+      .sheet-box th,
+      .sheet-box td {
+        border: 1px solid #d1d5db;
+        padding: 5px 8px;
+      }
+
+      .sheet-box thead th {
+        background: #f1f5f9;
+        font-weight: 700;
+      }
+
+      .sheet-box td[data-sheets-value],
+      .sheet-box th[data-sheets-value] {
+        background: #fef9c3;
+      }
+
+      pre {
+        margin: 0;
+        padding: 12px;
+        border-radius: 10px;
+        background: #020617;
+        border: 1px solid var(--border);
+        color: #e2e8f0;
+        font-size: 12px;
+        overflow-x: auto;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+
+      .meta-bar {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12px;
+        color: var(--muted);
+        margin-bottom: 8px;
+      }
+
+      .legend {
+        font-size: 11px;
+        color: #64748b;
+        margin-top: 6px;
+      }
+
+      a.header-link {
+        color: var(--accent);
+        text-decoration: none;
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <h1>copy-faithful</h1>
+        <span class="pill">copy-faithful v1.0.0</span>
+        <span class="pill">0 deps</span>
+        <a class="header-link" href="https://github.com/ytahirkose/copy-faithful">GitHub</a>
+        <a class="header-link" href="https://www.npmjs.com/package/copy-faithful">npm</a>
+      </div>
+      <div class="controls">
+        <button id="toggle-active" type="button" class="toggle-on">copy-faithful: ON</button>
+        <select id="format-select" aria-label="Plain text format">
+          <option value="markdown" selected>Dual (Excel + Markdown)</option>
+          <option value="tsv">Dual (Excel + TSV)</option>
+          <option value="csv">Dual (Excel + CSV)</option>
+        </select>
+        <select id="formula-select" aria-label="Formula guard">
+          <option value="escape" selected>Formula guard: escape</option>
+          <option value="text-format">Formula guard: text-format</option>
+          <option value="off">Formula guard: off</option>
+        </select>
+        <button id="btn-copy-table" type="button" class="primary">Copy active table</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="card">
+        <div class="tabs" role="tablist">
+          <button class="tab active" data-tab="finance" type="button">SaaS Finance Ledger</button>
+          <button class="tab" data-tab="grouped" type="button">Grouped Report (rowspan/colspan)</button>
+          <button class="tab" data-tab="aria" type="button">ARIA Grid (div-based)</button>
+        </div>
+        <p class="muted">
+          Select multiple cells and press <strong>Ctrl/Cmd+C</strong>, or click <strong>Copy active table</strong>.
+          Toggle <code>copy-faithful</code> OFF to compare with raw browser copying.
+        </p>
+
+        <div id="copy-scope">
+          <div class="table-wrap" data-panel="finance">
+            <table class="demo-table" id="tbl-finance">
+              <thead>
+                <tr>
+                  <th><input type="checkbox" aria-label="Select all" /></th>
+                  <th>
+                    <span class="th-inner">
+                      Invoice ID
+                      <button class="icon-btn" type="button">Sort</button>
+                      <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+                        <path d="M5 1l3 4H2z" fill="#94a3b8" />
+                      </svg>
+                      <span class="sr-only">Sort ascending</span>
+                    </span>
+                  </th>
+                  <th>Date</th>
+                  <th>Status</th>
+                  <th align="right">Amount</th>
+                  <th>Customer Note</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><input type="checkbox" /></td>
+                  <td>00482</td>
+                  <td>03/04</td>
+                  <td>
+                    <span class="status">
+                      <span class="dot paid" data-copy-value="Paid"></span>
+                      Paid
+                      <span role="tooltip" hidden>Settled via Stripe</span>
+                    </span>
+                  </td>
+                  <td align="right">-149.90</td>
+                  <td>Refund approved</td>
+                  <td>
+                    <button class="icon-btn" type="button">Edit</button>
+                    <button class="icon-btn danger" type="button">Delete</button>
+                  </td>
+                </tr>
+                <tr>
+                  <td><input type="checkbox" /></td>
+                  <td>00483</td>
+                  <td>03/05</td>
+                  <td>
+                    <span class="status">
+                      <span class="dot pending" data-copy-value="Pending"></span>
+                      Pending
+                    </span>
+                  </td>
+                  <td align="right">1,250.00</td>
+                  <td>=SUM(A1:A2)</td>
+                  <td>
+                    <button class="icon-btn" type="button">Edit</button>
+                    <button class="icon-btn danger" type="button">Delete</button>
+                  </td>
+                </tr>
+                <tr>
+                  <td><input type="checkbox" /></td>
+                  <td>00484</td>
+                  <td>03/06</td>
+                  <td>
+                    <span class="status">
+                      <span class="dot paid" data-copy-value="Paid"></span>
+                      Paid
+                    </span>
+                  </td>
+                  <td align="right">420.00</td>
+                  <td><a href="https://example.com/inv/00484">View PDF</a></td>
+                  <td>
+                    <button class="icon-btn" type="button">Edit</button>
+                    <button class="icon-btn danger" type="button">Delete</button>
+                  </td>
+                </tr>
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td></td>
+                  <td colspan="3">Net Total</td>
+                  <td align="right">1,520.10</td>
+                  <td></td>
+                  <td></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          <div class="table-wrap" data-panel="grouped" hidden>
+            <table class="demo-table" id="tbl-grouped">
+              <thead>
+                <tr>
+                  <th rowspan="2">Region</th>
+                  <th colspan="2">Q1</th>
+                  <th colspan="2">Q2</th>
+                </tr>
+                <tr>
+                  <th align="right">Revenue</th>
+                  <th align="right">Cost</th>
+                  <th align="right">Revenue</th>
+                  <th align="right">Cost</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td rowspan="2">EMEA</td>
+                  <td align="right">140,000</td>
+                  <td align="right">58,000</td>
+                  <td align="right">162,500</td>
+                  <td align="right">61,200</td>
+                </tr>
+                <tr>
+                  <td align="right">92,400</td>
+                  <td align="right">40,100</td>
+                  <td align="right">101,000</td>
+                  <td align="right">42,000</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="table-wrap" data-panel="aria" hidden>
+            <div class="aria-grid" role="grid" id="tbl-aria">
+              <div role="row" class="aria-row">
+                <div role="columnheader" class="aria-cell aria-header"><input type="checkbox" aria-label="Select all" /></div>
+                <div role="columnheader" class="aria-cell aria-header">Service <button class="icon-btn" type="button">⇅</button></div>
+                <div role="columnheader" class="aria-cell aria-header">Region</div>
+                <div role="columnheader" class="aria-cell aria-header">Latency</div>
+                <div role="columnheader" class="aria-cell aria-header">Actions</div>
+              </div>
+              <div role="row" class="aria-row">
+                <div role="gridcell" class="aria-cell aria-filter"><input placeholder="Filter" /></div>
+                <div role="gridcell" class="aria-cell aria-filter"><input placeholder="Service..." /></div>
+                <div role="gridcell" class="aria-cell aria-filter"><input placeholder="Region..." /></div>
+                <div role="gridcell" class="aria-cell aria-filter"><input placeholder="ms" /></div>
+                <div role="gridcell" class="aria-cell aria-filter"><button class="icon-btn" type="button">Reset</button></div>
+              </div>
+              <div role="row" class="aria-row">
+                <div role="gridcell" class="aria-cell"><input type="checkbox" /></div>
+                <div role="gridcell" class="aria-cell">auth-edge</div>
+                <div role="gridcell" class="aria-cell">eu-central</div>
+                <div role="gridcell" class="aria-cell">18 ms</div>
+                <div role="gridcell" class="aria-cell"><button class="icon-btn" type="button">Logs</button></div>
+              </div>
+              <div role="row" class="aria-row">
+                <div role="gridcell" class="aria-cell"><input type="checkbox" /></div>
+                <div role="gridcell" class="aria-cell">billing-api</div>
+                <div role="gridcell" class="aria-cell">us-east</div>
+                <div role="gridcell" class="aria-cell">32 ms</div>
+                <div role="gridcell" class="aria-cell"><button class="icon-btn" type="button">Logs</button></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card preview-grid">
+        <div class="meta-bar">
+          <span id="status-msg">Ready — click “Copy active table” or press Ctrl/Cmd+C.</span>
+          <span id="reduction-msg"></span>
+        </div>
+
+        <div>
+          <h2 style="margin:0 0 6px;font-size:14px;">Excel / Google Sheets Preview (<code>text/html</code>)</h2>
+          <div id="excel-preview" class="sheet-box"></div>
+          <div class="legend">Yellow cells carry <code>mso-number-format:'\@'</code> and <code>data-sheets-value</code> to preserve text/leading zeros or escaped formulas.</div>
+        </div>
+
+        <div>
+          <h2 style="margin:0 0 6px;font-size:14px;">AI Chat / Editor Preview (<code>text/plain</code>)</h2>
+          <pre id="plain-preview"></pre>
+        </div>
+
+        <div>
+          <div class="tabs" style="margin-bottom:6px;">
+            <button class="tab active" data-raw="html" type="button">Raw text/html</button>
+            <button class="tab" data-raw="plain" type="button">Raw text/plain</button>
+            <button class="tab" data-raw="json" type="button">TableGrid JSON</button>
+          </div>
+          <pre id="raw-preview" style="max-height:190px;"></pre>
+        </div>
+      </section>
+    </main>
+
+    <script type="module">
+      let mod;
+      try {
+        mod = await import("./dist/index.js");
+      } catch {
+        mod = await import("../dist/index.js");
+      }
+
+      const { attachCopyFaithful, copyTable, extractTable, serializeGrid } = mod;
+
+      let enabled = true;
+      let activeTab = "finance";
+      let rawTab = "html";
+      let lastResult = null;
+      let handle = null;
+
+      const scope = document.getElementById("copy-scope");
+      const toggleBtn = document.getElementById("toggle-active");
+      const formatSelect = document.getElementById("format-select");
+      const formulaSelect = document.getElementById("formula-select");
+      const copyBtn = document.getElementById("btn-copy-table");
+      const statusMsg = document.getElementById("status-msg");
+      const reductionMsg = document.getElementById("reduction-msg");
+      const excelPreview = document.getElementById("excel-preview");
+      const plainPreview = document.getElementById("plain-preview");
+      const rawPreview = document.getElementById("raw-preview");
+
+      function currentTable() {
+        return document.getElementById(`tbl-${activeTab}`);
+      }
+
+      function currentOptions() {
+        return {
+          plainTextFormat: formatSelect.value,
+          formulaGuard: formulaSelect.value,
+          includeLinks: "markdown"
+        };
+      }
+
+      function renderRaw() {
+        if (!lastResult) return;
+        if (rawTab === "html") rawPreview.textContent = lastResult.html || "(empty)";
+        else if (rawTab === "plain") rawPreview.textContent = lastResult.plainText || "(empty)";
+        else rawPreview.textContent = JSON.stringify(lastResult.grid, null, 2);
+      }
+
+      function renderInspector(result, rawLen) {
+        lastResult = result;
+        excelPreview.innerHTML = result.html || "<em>(no HTML emitted)</em>";
+        plainPreview.textContent = result.plainText || "";
+        statusMsg.textContent = `Copied ${result.rows}×${result.cols} (${result.source}) · ${result.plainTextFormat}`;
+        if (rawLen && result.plainText.length < rawLen) {
+          const pct = Math.round(((rawLen - result.plainText.length) / rawLen) * 100);
+          reductionMsg.textContent = `${rawLen} → ${result.plainText.length} chars (-${pct}%)`;
+        } else {
+          reductionMsg.textContent = `${result.plainText.length} chars`;
+        }
+        renderRaw();
+      }
+
+      function previewActive() {
+        const tbl = currentTable();
+        const grid = extractTable(tbl, currentOptions());
+        const payload = serializeGrid(grid, currentOptions());
+        const rawLen = (tbl.innerText || "").length;
+        renderInspector(
+          {
+            rows: grid.rowCount,
+            cols: grid.colCount,
+            source: "table",
+            plainTextFormat: payload.plainTextFormat,
+            html: payload.html,
+            plainText: payload.plainText,
+            grid
+          },
+          rawLen
+        );
+      }
+
+      function rebind() {
+        if (handle) {
+          handle.detach();
+          handle = null;
+        }
+        if (enabled) {
+          handle = attachCopyFaithful(scope, {
+            ...currentOptions(),
+            onCopy: (result) => {
+              const rawLen = (currentTable().innerText || "").length;
+              renderInspector(result, rawLen);
+            }
+          });
+        }
+      }
+
+      toggleBtn.addEventListener("click", () => {
+        enabled = !enabled;
+        toggleBtn.textContent = enabled ? "copy-faithful: ON" : "copy-faithful: OFF";
+        toggleBtn.className = enabled ? "toggle-on" : "toggle-off";
+        statusMsg.textContent = enabled
+          ? "Interception ON — multi-cell Ctrl/Cmd+C produces clean Excel + Markdown."
+          : "Interception OFF — browser native copy active.";
+        rebind();
+      });
+
+      formatSelect.addEventListener("change", () => {
+        rebind();
+        previewActive();
+      });
+
+      formulaSelect.addEventListener("change", () => {
+        rebind();
+        previewActive();
+      });
+
+      copyBtn.addEventListener("click", async () => {
+        const tbl = currentTable();
+        const rawLen = (tbl.innerText || "").length;
+        const result = await copyTable(tbl, currentOptions());
+        renderInspector(result, rawLen);
+        copyBtn.textContent = "Copied!";
+        setTimeout(() => {
+          copyBtn.textContent = "Copy active table";
+        }, 1400);
+      });
+
+      for (const tab of document.querySelectorAll("[data-tab]")) {
+        tab.addEventListener("click", () => {
+          activeTab = tab.getAttribute("data-tab");
+          for (const t of document.querySelectorAll("[data-tab]")) {
+            t.classList.toggle("active", t === tab);
+          }
+          for (const p of document.querySelectorAll("[data-panel]")) {
+            p.hidden = p.getAttribute("data-panel") !== activeTab;
+          }
+          previewActive();
+        });
+      }
+
+      for (const tab of document.querySelectorAll("[data-raw]")) {
+        tab.addEventListener("click", () => {
+          rawTab = tab.getAttribute("data-raw");
+          for (const t of document.querySelectorAll("[data-raw]")) {
+            t.classList.toggle("active", t === tab);
+          }
+          renderRaw();
+        });
+      }
+
+      rebind();
+      previewActive();
+    </script>
+  </body>
+</html>
