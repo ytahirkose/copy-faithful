@@ -15,8 +15,8 @@ import {
   VERSION
 } from "../src/index";
 import { CopyFaithful, CopyTableButton, useCopyFaithful } from "../src/react/index";
-import type { TanStackTableLike } from "../src/tanstack/index";
-import { copyTanStackTable, extractTanStackTable } from "../src/tanstack/index";
+import type { extractTanStackTable, TanStackTableLike } from "../src/tanstack/index";
+import { copyTanStackTable } from "../src/tanstack/index";
 
 expectTypeOf(VERSION).toBeString();
 expectTypeOf(extractTable).returns.toEqualTypeOf<TableGrid>();
@@ -35,7 +35,6 @@ expectTypeOf(useCopyFaithful).toBeFunction();
 expectTypeOf(CopyFaithful).toBeFunction();
 expectTypeOf(CopyTableButton).toBeFunction();
 
-expectTypeOf(extractTanStackTable<Record<string, unknown>>)
-  .parameter(0)
-  .toMatchTypeOf<TanStackTableLike<Record<string, unknown>>>();
+type Row = Record<string, unknown>;
+expectTypeOf<TanStackTableLike<Row>>().toExtend<Parameters<typeof extractTanStackTable<Row>>[0]>();
 expectTypeOf(copyTanStackTable).returns.toEqualTypeOf<Promise<CopyResult>>();

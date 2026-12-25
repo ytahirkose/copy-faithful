@@ -27,6 +27,7 @@ function escapeTsvField(value: string): string {
   return flat.startsWith('"') ? `"${flat.replace(/"/g, '""')}"` : flat;
 }
 
+/** Tab-separated values, with formulas escaped as `formulaGuard` says. */
 export function toTsv(grid: TableGrid, options: SerializeOptions = {}): string {
   return toTsvBounded(grid, options).value;
 }
@@ -58,6 +59,7 @@ function escapeCsvField(value: string): string {
   return value;
 }
 
+/** Comma-separated values with CRLF line ends, with formulas escaped as `formulaGuard` says. */
 export function toCsv(grid: TableGrid, options: SerializeOptions = {}): string {
   return toCsvBounded(grid, options).value;
 }

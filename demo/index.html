@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>copy-faithful v1.0.3 — Clean Table Copy for Excel &amp; AI</title>
+    <title>copy-faithful v1.0.4 — Clean Table Copy for Excel &amp; AI</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230f172a'/%3E%3Crect x='6' y='8' width='20' height='16' rx='2' fill='none' stroke='%2338bdf8' stroke-width='2.5'/%3E%3Cpath d='M6 14h20M13 14v10' stroke='%2338bdf8' stroke-width='2.2'/%3E%3C/svg%3E" />
     <style>
       :root {
@@ -393,7 +393,7 @@
     <header>
       <div class="brand">
         <h1>copy-faithful</h1>
-        <span class="pill">copy-faithful v1.0.3</span>
+        <span class="pill">copy-faithful v1.0.4</span>
         <span class="pill">0 deps</span>
         <a class="header-link" href="https://github.com/ytahirkose/copy-faithful">GitHub</a>
         <a class="header-link" href="https://www.npmjs.com/package/copy-faithful">npm</a>
@@ -584,7 +584,7 @@
 
         <div class="bookmarklet-bar">
           <span>
-            <strong>Try on any site:</strong> drag this bookmarklet to your bookmarks bar to toggle clean copy on Stripe, Jira, or any SaaS table.
+            <strong>Try it on another site:</strong> drag this bookmarklet to your bookmarks bar and click it on a page with a table. Sites with a strict Content Security Policy block it.
           </span>
           <div class="bookmarklet-actions">
             <a id="bookmarklet-link" class="bookmarklet-pill" href="#bookmarklet">Copy-Faithful</a>
@@ -774,7 +774,7 @@
       previewActive();
 
       const bookmarkletCode =
-        "javascript:(async()=>{const t=m=>{const d=document.createElement('div');d.textContent=m;d.style.cssText='position:fixed;bottom:20px;right:20px;z-index:2147483647;background:#0f172a;color:#f8fafc;border:1px solid #38bdf8;border-radius:8px;padding:10px 14px;font:13px/1.4 system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.35)';document.body.appendChild(d);setTimeout(()=>d.remove(),2600)};if(window.__copyFaithfulHandle){window.__copyFaithfulHandle.detach();delete window.__copyFaithfulHandle;t('copy-faithful disabled');return}const m=await import('https://cdn.jsdelivr.net/npm/copy-faithful@1/dist/index.js');window.__copyFaithfulHandle=m.attachCopyFaithful(document);t('copy-faithful active — select table cells & press Ctrl/Cmd+C')})();";
+        "javascript:(async()=>{const t=m=>{const d=document.createElement('div');d.textContent=m;d.style.cssText='position:fixed;bottom:20px;right:20px;z-index:2147483647;background:#0f172a;color:#f8fafc;border:1px solid #38bdf8;border-radius:8px;padding:10px 14px;font:13px/1.4 system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.35)';document.body.appendChild(d);setTimeout(()=>d.remove(),2600)};if(window.__copyFaithfulHandle){window.__copyFaithfulHandle.detach();delete window.__copyFaithfulHandle;t('copy-faithful disabled');return}let m;try{m=await import('https://cdn.jsdelivr.net/npm/copy-faithful@1/dist/index.js')}catch{t('copy-faithful: this site does not allow scripts from other origins');return}window.__copyFaithfulHandle=m.attachCopyFaithful(document);t('copy-faithful active — select table cells & press Ctrl/Cmd+C')})();";
 
       const bookmarkletLink = document.getElementById("bookmarklet-link");
       const copyBookmarkletBtn = document.getElementById("btn-copy-bookmarklet");

@@ -30,6 +30,7 @@ function renderCellContent(text: string, cell: GridCell, includeLinks: boolean):
     .join("");
 }
 
+/** A minimal HTML table that keeps codes such as `00482` as text in Excel and Google Sheets. */
 export function toExcelHtml(grid: TableGrid, options: SerializeOptions = {}): string {
   return toExcelHtmlBounded(grid, options).value;
 }

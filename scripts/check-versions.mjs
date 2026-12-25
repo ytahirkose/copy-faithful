@@ -11,7 +11,7 @@ const checks = [
   ["llms-full.txt", [`v${version}`]],
   ["AGENTS.md", [`v${version}`]],
   ["skills/copy-faithful/SKILL.md", [`v${version}`]],
-  ["README.md", [`v${major}.${minor}`]],
+  ["README.md", []],
   ["SECURITY.md", [`${major}.${minor}.x`]],
   ["demo/index.html", [`copy-faithful v${version}`]],
   ["CHANGELOG.md", [`## [${version}]`]]

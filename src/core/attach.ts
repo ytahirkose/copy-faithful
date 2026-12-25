@@ -1,15 +1,31 @@
 import { serializeGrid, writeToClipboardEvent } from "./clipboard";
-import { extractSelectionGrid, isEditableContext } from "./selection";
+import { extractSelectionGrid, isEditableContext, parentAcrossShadow } from "./selection";
 import type { AttachOptions, CopyFaithfulHandle, CopyResult } from "./types";
 
 function isTableInsideTarget(table: Element, target: Document | Element | ShadowRoot): boolean {
-  if (target.nodeType === 9 /* DOCUMENT_NODE */) return true;
-  if ("contains" in target && typeof target.contains === "function") {
-    return target.contains(table);
-  }
-  return false;
+  let current: Node | null = table;
+  while (current && current !== target) current = parentAcrossShadow(current);
+  return current !== null;
 }
 
+/** The shadow roots around the target: the browser only reports selections in roots it is given. */
+function shadowRootsAround(target: Node): ShadowRoot[] {
+  const roots: ShadowRoot[] = [];
+  let root = target.getRootNode();
+  while ("host" in root) {
+    roots.push(root as ShadowRoot);
+    root = (root as ShadowRoot).host.getRootNode();
+  }
+  return roots;
+}
+
+/**
+ * Makes `Ctrl/Cmd+C` on two or more table cells inside `target` write clean HTML and Markdown.
+ * All other copies stay with the browser. Does nothing on a server.
+ *
+ * @param target A document, element or shadow root. Default: `document`.
+ * @returns A handle whose `detach()` removes the listener.
+ */
 export function attachCopyFaithful(
   target?: Document | Element | ShadowRoot | null,
   options: AttachOptions = {}
@@ -37,14 +53,20 @@ export function attachWithOptions(
     if (isEditableContext((event.composedPath()[0] ?? event.target) as Node | null)) return;
 
     const options = getOptions();
-    const extracted = extractSelectionGrid(options, (table) => {
+    const accepts = (table: Element): boolean => {
       if (!isTableInsideTarget(table, resolvedTarget)) return false;
       try {
         return !options.selector || table.matches(options.selector);
       } catch {
         return false;
       }
-    });
+    };
+    const extracted = extractSelectionGrid(
+      { ...options, shadowRoots: options.shadowRoots ?? shadowRootsAround(resolvedTarget) },
+      accepts,
+      // An iframe or a popup window has a selection of its own.
+      (resolvedTarget.ownerDocument ?? (resolvedTarget as Document)).defaultView
+    );
     if (!extracted) return;
 
     const payload = serializeGrid(extracted.grid, options);

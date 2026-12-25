@@ -11,12 +11,16 @@ export const DEFAULT_MAX_OUTPUT_CHARS: number = 2_000_000;
 // emoji made of tag characters, so group 1 keeps them.
 const INVISIBLE_CHARS_RE =
   // biome-ignore lint/suspicious/noControlCharactersInRegex: intentionally strips C0 controls, bidi overrides, and zero-width chars
-  /(\u{1F3F4}\u{E0067}\u{E0062}(?:\u{E0065}\u{E006E}\u{E0067}|\u{E0073}\u{E0063}\u{E0074}|\u{E0077}\u{E006C}\u{E0073})\u{E007F})|[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u00AD\u061C\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\uFEFF\uFFF9-\uFFFB\u{E0000}-\u{E007F}]/gu;
+  /(\u{1F3F4}\u{E0067}\u{E0062}(?:\u{E0065}\u{E006E}\u{E0067}|\u{E0073}\u{E0063}\u{E0074}|\u{E0077}\u{E006C}\u{E0073})\u{E007F})|[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u00AD\u061C\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\uFEFF\uFFF9-\uFFFB\u{E0000}-\u{E007F}]/gu;
 
 // ZWNJ/ZWJ are part of the spelling in Persian, Arabic and Indic text and of emoji such as families,
-// so they stay behind those characters and go everywhere else.
+// so they stay behind those characters and go everywhere else. Bengali and Kannada also put one
+// between a letter and the sign that follows it.
 const STRAY_JOINER_RE =
-  /(?<![\p{Extended_Pictographic}\p{Emoji_Modifier}\p{M}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Mongolian}])[\u200C\u200D]/gu;
+  /(?<![\p{Extended_Pictographic}\p{Emoji_Modifier}\p{M}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Mongolian}])[\u200C\u200D](?!\p{M})/gu;
+
+// The Mongolian vowel separator is spelling behind a Mongolian letter and invisible elsewhere.
+const STRAY_VOWEL_SEPARATOR_RE = /(?<![\u1820-\u18AA])\u180E/g;
 
 // One variation selector picks a glyph; a run of them only carries hidden data.
 const EXTRA_VARIATION_SELECTOR_RE =
@@ -46,6 +50,7 @@ export function stripInvisibleChars(value: string): string {
   return value
     .replace(INVISIBLE_CHARS_RE, "$1")
     .replace(STRAY_JOINER_RE, "")
+    .replace(STRAY_VOWEL_SEPARATOR_RE, "")
     .replace(EXTRA_VARIATION_SELECTOR_RE, "");
 }
 

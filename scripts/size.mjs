@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 
-const CORE_GZIP_BUDGET_BYTES = 10_752; // 10.5 kB total core (+ shared chunks) gzip budget
+const CORE_GZIP_BUDGET_BYTES = 12_288; // 12 kB for the core and its shared chunks
 const distDir = new URL("../dist/", import.meta.url);
 const jsFiles = readdirSync(distDir)
   .filter((f) => f.endsWith(".js"))

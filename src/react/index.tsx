@@ -26,6 +26,7 @@ export interface CopyTableButtonProps
   children?: ReactNode;
 }
 
+/** `attachCopyFaithful()` for the element behind `ref`, as long as the component is mounted. */
 export function useCopyFaithful(ref: RefObject<Element | null>, options: AttachOptions = {}): void {
   const optionsRef = useRef<AttachOptions>(options);
   const attachedRef = useRef<{
@@ -58,6 +59,7 @@ export function useCopyFaithful(ref: RefObject<Element | null>, options: AttachO
   );
 }
 
+/** A `<div>` in which copied tables are clean. */
 export function CopyFaithful(props: CopyFaithfulProps): ReactElement {
   const { children, options, onCopy, ...rest } = props;
   const containerRef = useRef<HTMLDivElement>(null);
@@ -76,6 +78,7 @@ export function CopyFaithful(props: CopyFaithfulProps): ReactElement {
   );
 }
 
+/** A button that copies the table behind `target`. Failures go to `onError`. */
 export function CopyTableButton(props: CopyTableButtonProps): ReactElement {
   const {
     target,

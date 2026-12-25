@@ -10,6 +10,7 @@ import type {
   TableGrid
 } from "../core/types";
 
+/** Column `meta` that controls the copy. Declare it as `columnMeta` (v9) or in `ColumnMeta` (v8). */
 export interface TanStackColumnMeta<TData = unknown> {
   copyIgnore?: boolean;
   copyFormat?: CellValueType;
@@ -54,20 +55,44 @@ export interface TanStackRowLike<TData = unknown> {
   getVisibleCells: () => readonly TanStackCellLike<TData>[];
 }
 
-export interface TanStackRowModelLike<TData = unknown> {
-  rows: readonly TanStackRowLike<TData>[];
+/** A row of a v9 table without `columnVisibilityFeature` has only `getAllCells()`. */
+export interface TanStackCoreRowLike<TData = unknown> {
+  id: string;
+  original: TData;
+  getAllCells: () => readonly TanStackCellLike<TData>[];
 }
 
-export interface TanStackTableLike<TData = unknown> {
+export interface TanStackRowModelLike<TData = unknown, TRow = TanStackRowLike<TData>> {
+  rows: readonly TRow[];
+  /** The rows together with their sub-rows. */
+  flatRows?: readonly TRow[];
+}
+
+export interface TanStackTableLike<TData = unknown, TRow = TanStackRowLike<TData>> {
   getHeaderGroups: () => readonly TanStackHeaderGroupLike<TData>[];
-  getRowModel: () => TanStackRowModelLike<TData>;
-  getCoreRowModel?: () => TanStackRowModelLike<TData>;
-  getFilteredRowModel?: () => TanStackRowModelLike<TData>;
-  getSelectedRowModel?: () => TanStackRowModelLike<TData>;
-  getPaginationRowModel?: () => TanStackRowModelLike<TData>;
-  getPrePaginationRowModel?: () => TanStackRowModelLike<TData>;
+  getRowModel: () => TanStackRowModelLike<TData, TRow>;
+  getCoreRowModel?: () => TanStackRowModelLike<TData, TRow>;
+  getFilteredRowModel?: () => TanStackRowModelLike<TData, TRow>;
+  getSelectedRowModel?: () => TanStackRowModelLike<TData, TRow>;
+  /** v8 name. */
+  getPaginationRowModel?: () => TanStackRowModelLike<TData, TRow>;
+  /** v8 name. */
+  getPrePaginationRowModel?: () => TanStackRowModelLike<TData, TRow>;
+  /** v9 name. */
+  getPaginatedRowModel?: () => TanStackRowModelLike<TData, TRow>;
+  /** v9 name. */
+  getPrePaginatedRowModel?: () => TanStackRowModelLike<TData, TRow>;
 }
 
+type AnyRow<TData> = TanStackRowLike<TData> | TanStackCoreRowLike<TData>;
+type AnyTable<TData> = TanStackTableLike<TData, AnyRow<TData>>;
+
+/**
+ * - `"filtered"`: the rows on all pages, filtered and sorted as on screen.
+ * - `"page"`: the rows of the current page.
+ * - `"selected"`: the selected rows and sub-rows, in the order on screen.
+ * - `"all"`: every row and sub-row in the order of the data, whatever the filters are.
+ */
 export type TanStackCopyScope = "filtered" | "page" | "selected" | "all";
 
 export interface TanStackExtractOptions {
@@ -111,28 +136,54 @@ function resolveHeaderLabel<TData>(column: TanStackColumnLike<TData>): string {
   return normalizeCellText(column.id);
 }
 
+function cellsOf<TData>(row: AnyRow<TData>): readonly TanStackCellLike<TData>[] {
+  return "getVisibleCells" in row ? row.getVisibleCells() : row.getAllCells();
+}
+
+/** The filtered and sorted rows of all pages. */
+function getRowsOnAllPages<TData>(
+  table: AnyTable<TData>
+): TanStackRowModelLike<TData, AnyRow<TData>> {
+  return (
+    table.getPrePaginatedRowModel?.() ??
+    table.getPrePaginationRowModel?.() ??
+    // Without pagination the current rows are all rows.
+    (table.getPaginationRowModel ? table.getFilteredRowModel?.() : undefined) ??
+    table.getRowModel()
+  );
+}
+
 function selectRows<TData>(
-  table: TanStackTableLike<TData>,
+  table: AnyTable<TData>,
   scope: TanStackCopyScope
-): readonly TanStackRowLike<TData>[] {
+): readonly AnyRow<TData>[] {
   switch (scope) {
-    case "all":
-      return table.getCoreRowModel?.().rows ?? table.getRowModel().rows;
-    case "selected":
-      return table.getSelectedRowModel?.().rows ?? [];
+    case "all": {
+      const model = table.getCoreRowModel?.() ?? table.getRowModel();
+      return model.flatRows ?? model.rows;
+    }
+    case "selected": {
+      const model = table.getSelectedRowModel?.();
+      const selected = model?.flatRows ?? model?.rows ?? [];
+      const onScreen = getRowsOnAllPages(table);
+      const order = new Map((onScreen.flatRows ?? onScreen.rows).map((row, i) => [row.id, i]));
+      const positionOf = (row: AnyRow<TData>): number => order.get(row.id) ?? order.size;
+      return [...selected].sort((a, b) => positionOf(a) - positionOf(b));
+    }
     case "page":
-      return table.getPaginationRowModel?.().rows ?? table.getRowModel().rows;
-    default:
       return (
-        table.getPrePaginationRowModel?.().rows ??
-        table.getFilteredRowModel?.().rows ??
-        table.getRowModel().rows
-      );
+        table.getPaginatedRowModel?.() ??
+        table.getPaginationRowModel?.() ??
+        table.getRowModel()
+      ).rows;
+    default:
+      return getRowsOnAllPages(table).rows;
   }
 }
 
+/** Reads a TanStack Table v8 or v9 instance into a `TableGrid`, with rows that are not rendered. */
 export function extractTanStackTable<TData>(
-  table: TanStackTableLike<TData>,
+  table: AnyTable<TData>,
   options: TanStackExtractOptions = {}
 ): TableGrid {
   const scope = options.scope ?? "filtered";
@@ -143,7 +194,7 @@ export function extractTanStackTable<TData>(
   const rawRows = selectRows(table, scope);
 
   const visibleColumns =
-    rawRows[0]?.getVisibleCells().map((c) => c.column) ??
+    (rawRows[0] && cellsOf(rawRows[0]).map((c) => c.column)) ??
     headerGroups[headerGroups.length - 1]?.headers.map((h) => h.column) ??
     [];
 
@@ -245,12 +296,14 @@ export function extractTanStackTable<TData>(
       valueType: "auto"
     }));
 
-    for (const cell of tanRow.getVisibleCells()) {
+    for (const cell of cellsOf(tanRow)) {
       const colPos = colIndex.get(cell.column.id);
       if (colPos === undefined) continue;
 
       const meta = cell.column.columnDef.meta;
-      const rawValue = meta?.copyValue ? meta.copyValue(tanRow.original, tanRow) : cell.getValue();
+      const rawValue = meta?.copyValue
+        ? meta.copyValue(tanRow.original, tanRow as TanStackRowLike<TData>)
+        : cell.getValue();
       const align = meta?.copyAlign;
       if (align && !colAlignments[colPos]) {
         colAlignments[colPos] = align;
@@ -280,8 +333,12 @@ export function extractTanStackTable<TData>(
   };
 }
 
+/**
+ * Copies the rows of a TanStack Table v8 or v9 instance, with rows that are not rendered.
+ * Call it in a click or key handler. Rejects when the browser gives no clipboard access.
+ */
 export async function copyTanStackTable<TData>(
-  table: TanStackTableLike<TData>,
+  table: AnyTable<TData>,
   options: TanStackCopyOptions = {}
 ): Promise<CopyResult> {
   const grid = extractTanStackTable(table, options);

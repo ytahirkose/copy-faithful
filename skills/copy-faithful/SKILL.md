@@ -1,17 +1,25 @@
 ---
 name: copy-faithful
-description: Wire dual-format table copy (clean Excel/Sheets HTML + clean GFM Markdown for AI chats) into web, React, or TanStack Table apps with zero runtime dependencies.
+description: Add clean table copying to a web app with the copy-faithful npm package. Use when users copy HTML tables, data grids or TanStack tables into Excel, Google Sheets or AI chats and get buttons, lost leading zeros or broken cells, or when asked for a "copy table" button or for table to Markdown, CSV or TSV conversion in the browser.
 ---
 
-# `copy-faithful` Integration Skill (v1.0.3)
+# copy-faithful (v1.0.4)
 
-1. Choose the entrypoint:
-   - Vanilla / DOM / SSR serializers: `copy-faithful` (`attachCopyFaithful`, `copyTable`, `extractTable`, `toMarkdown`, `toExcelHtml`, `toCsv`, `toTsv`).
-   - React 18/19: `copy-faithful/react` (`<CopyFaithful>`, `<CopyTableButton>`, `useCopyFaithful`).
-   - TanStack Table (v8/v9): `copy-faithful/tanstack` (`extractTanStackTable`, `copyTanStackTable`).
-2. Annotate ambiguous or chrome elements declaratively:
-   - `data-copy-ignore` on action menus, badges, or helper controls.
-   - `data-copy-value="..."` on status dots, formatted numbers, or icons.
-   - `data-copy-format="text"` on IDs/ZIPs/codes that must never convert to dates or scientific notation.
-3. Keep defaults (`formulaGuard: "escape"`, `preserveLeadingZeros: true`, `pruneChromeOnlyColumns: true`, `interceptSingleCell: false`) unless the user explicitly asks to change them.
-4. For Shadow DOM tables, pass `shadowRoots: [shadowRoot]` to `attachCopyFaithful`.
+1. Pick the function:
+
+   | Need | Use |
+   | --- | --- |
+   | Better `Ctrl/Cmd+C` on tables | `attachCopyFaithful(element)`, in React `<CopyFaithful>` |
+   | A copy button | `copyTable(element)`, in React `<CopyTableButton target={ref}>` |
+   | All rows of a paginated or virtualised TanStack Table (v8, v9) | `copyTanStackTable(table)` from `copy-faithful/tanstack` |
+   | A string, no clipboard | `toMarkdown(extractTable(element))`, also `toCsv`, `toTsv`, `toExcelHtml` |
+
+2. Call the copy functions directly in a click handler and handle the rejection.
+3. Mark cells that come out wrong:
+   - `data-copy-value="Active"` on a status dot, an icon or a button that holds the value.
+   - `data-copy-ignore` on helper content.
+   - `data-copy-format="text"` on codes that spreadsheets would convert.
+4. Keep the default options unless the user asks for a change. `formulaGuard: "off"` removes the protection against formula injection.
+5. Check the result: copy the table and paste it into a text editor. Every column with data should be there.
+
+All signatures and options are in `node_modules/copy-faithful/llms-full.txt`.

@@ -37,6 +37,7 @@ function serializePlainText(
   }
 }
 
+/** Returns the strings that a copy with these options writes, without touching the clipboard. */
 export function serializeGrid(
   grid: TableGrid,
   options: CopyFaithfulOptions = {}
@@ -65,6 +66,10 @@ export function serializeGrid(
   };
 }
 
+/**
+ * Writes a payload in your own `copy` event handler and cancels the browser's copy.
+ * Returns false when the event has no clipboard data.
+ */
 export function writeToClipboardEvent(event: ClipboardEvent, payload: SerializedPayload): boolean {
   const data = event.clipboardData;
   if (!data) return false;
@@ -154,6 +159,10 @@ async function writePayloadAsync(payload: SerializedPayload): Promise<{ webMarkd
   throw new Error("copy-faithful: the browser gave no access to the clipboard");
 }
 
+/**
+ * Copies a `TableGrid`, for example one from `extractTable()` that you changed.
+ * Call it in a click or key handler. Rejects when the browser gives no clipboard access.
+ */
 export async function copyGrid(
   grid: TableGrid,
   options: CopyFaithfulOptions = {},
@@ -176,6 +185,10 @@ export async function copyGrid(
   };
 }
 
+/**
+ * Copies a whole `<table>` or ARIA table.
+ * Call it in a click or key handler. Rejects when the browser gives no clipboard access.
+ */
 export async function copyTable(
   element: Element,
   options: CopyFaithfulOptions = {}
@@ -184,6 +197,7 @@ export async function copyTable(
   return copyGrid(grid, options, "table");
 }
 
+/** Copies the selected cells. Resolves to `null` when fewer than two table cells are selected. */
 export async function copySelection(options: CopyFaithfulOptions = {}): Promise<CopyResult | null> {
   const extracted = extractSelectionGrid(options);
   if (!extracted) return null;

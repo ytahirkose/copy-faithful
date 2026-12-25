@@ -1,4 +1,10 @@
-import { cleanCellElement, isIgnored, isNotRendered } from "./clean";
+import {
+  cleanCellElement,
+  hasWord,
+  isIgnored,
+  isNotRendered,
+  readHeaderButtonLabel
+} from "./clean";
 import { DEFAULT_MAX_CELLS, DEFAULT_MAX_COLS, DEFAULT_MAX_ROWS } from "./security";
 import type {
   CellAlign,
@@ -17,7 +23,10 @@ interface RawRowInfo {
   section: CellSection;
   /** The row group a rowspan cannot leave. */
   group: Element;
-  cells: Element[];
+  /** Takes its place in the layout, where a rowspan can cross it, but is not copied. */
+  ignored: boolean;
+  /** Read on demand: a table can have far more rows than are copied. */
+  cells: () => Element[];
 }
 
 interface PlacedOrigin {
@@ -29,9 +38,10 @@ interface PlacedOrigin {
   element: Element;
 }
 
+/** A `<table role="presentation">` only positions things on the page: it holds no data. */
 export function isTableLikeElement(el: Element): boolean {
-  if (el.tagName === "TABLE") return true;
   const role = el.getAttribute("role")?.toLowerCase();
+  if (el.tagName === "TABLE") return role !== "presentation" && role !== "none";
   return role !== undefined && ARIA_TABLE_ROLES.has(role);
 }
 
@@ -70,35 +80,37 @@ function parseSpanAttr(value: string | null, defaultVal: number): number {
   return parsed;
 }
 
-function parseAlign(value: string | null | undefined): CellAlign | undefined {
+function parseAlign(value: string | null | undefined, isRtl: () => boolean): CellAlign | undefined {
   switch (value?.toLowerCase().trim()) {
     case "left":
-    case "start":
       return "left";
     case "center":
       return "center";
     case "right":
-    case "end":
       return "right";
+    case "start":
+      return isRtl() ? "right" : "left";
+    case "end":
+      return isRtl() ? "left" : "right";
     default:
       return undefined;
   }
 }
 
 function detectCellAlign(cellEl: Element): CellAlign | undefined {
-  const attrAlign = parseAlign(cellEl.getAttribute("align"));
+  const isRtl = (): boolean =>
+    cellEl.isConnected && globalThis.getComputedStyle?.(cellEl).direction === "rtl";
+  const attrAlign = parseAlign(cellEl.getAttribute("align"), isRtl);
   if (attrAlign) return attrAlign;
 
   const htmlEl = cellEl as HTMLElement;
-  const inlineAlign = parseAlign(htmlEl.style?.textAlign);
+  const inlineAlign = parseAlign(htmlEl.style?.textAlign, isRtl);
   if (inlineAlign) return inlineAlign;
 
   if (cellEl.isConnected && typeof globalThis.getComputedStyle === "function") {
     try {
       const computed = globalThis.getComputedStyle(cellEl).textAlign;
-      if (computed === "right" || computed === "end") {
-        return "right";
-      }
+      if (computed === "right" || computed === "end") return parseAlign(computed, isRtl);
       // Skip UA stylesheet's default `th { text-align: center }` when there is no explicit align attr or inline style.
       if (computed === "center" && cellEl.tagName !== "TH") {
         return "center";
@@ -110,19 +122,31 @@ function detectCellAlign(cellEl: Element): CellAlign | undefined {
   return undefined;
 }
 
-/** Rows the user cannot see (filtered out, collapsed, measuring rows) or that opted out. */
+/** Rows and row groups the user cannot see (filtered out, collapsed) or that opted out. */
 function isRowSkipped(row: Element, options: ExtractOptions): boolean {
   return isNotRendered(row, options) || isIgnored(row, options);
 }
 
 /** A leading row of column labels, as most tables without a <thead> have. */
 function isLabelRow(row: RawRowInfo): boolean {
+  const cells = row.cells();
   return (
-    row.cells.length > 0 &&
-    row.cells.every(
-      (cell) => cell.tagName === "TH" && !/^row/i.test(cell.getAttribute("scope") ?? "")
-    )
+    cells.length > 0 &&
+    cells.every((cell) => cell.tagName === "TH" && !/^row/i.test(cell.getAttribute("scope") ?? ""))
   );
+}
+
+/**
+ * Virtualised grids reuse their elements, so after scrolling the DOM order is not the order on
+ * screen. The ARIA index is.
+ */
+function sortByAriaIndex<T>(items: T[], elementOf: (item: T) => Element, attribute: string): T[] {
+  const indexed = items.map((item) => ({
+    item,
+    index: Number.parseInt(elementOf(item).getAttribute(attribute) ?? "", 10)
+  }));
+  if (indexed.some(({ index }) => Number.isNaN(index))) return items;
+  return indexed.sort((a, b) => a.index - b.index).map(({ item }) => item);
 }
 
 function collectNativeRows(
@@ -137,15 +161,17 @@ function collectNativeRows(
   const rows: Record<CellSection, RawRowInfo[]> = { head: [], body: [], foot: [] };
 
   const pushRow = (tr: Element, section: CellSection, group: Element): void => {
-    if (section === "body" && tr.querySelector(":scope > td") !== null) labelRowsOver = true;
-    if (!labelRowsOver) leadingRows.add(tr);
     if (canDrop && section !== "head" && labelRowsOver && !isRowWanted?.(tr)) return;
-    if (isRowSkipped(tr, options)) return;
-    const cells = Array.from(tr.children).filter(
-      (child) =>
-        (child.tagName === "TD" || child.tagName === "TH") && !isNotRendered(child, options)
-    );
-    rows[section].push({ element: tr, section, group, cells });
+    if (isNotRendered(tr, options)) return;
+    const ignored = isIgnored(tr, options);
+    if (!ignored && section === "body" && tr.querySelector(":scope > td")) labelRowsOver = true;
+    if (!labelRowsOver) leadingRows.add(tr);
+    const cells = (): Element[] =>
+      Array.from(tr.children).filter(
+        (child) =>
+          (child.tagName === "TD" || child.tagName === "TH") && !isNotRendered(child, options)
+      );
+    rows[section].push({ element: tr, section, group, ignored, cells });
   };
 
   for (const child of Array.from(table.children)) {
@@ -163,7 +189,7 @@ function collectNativeRows(
 
   if (rows.head.length === 0) {
     const labelRows = rows.body.findIndex(
-      (row) => !isLabelRow(row) || !leadingRows.has(row.element)
+      (row) => !row.ignored && (!isLabelRow(row) || !leadingRows.has(row.element))
     );
     for (let r = 0; r < labelRows; r++) rows.body[r]!.section = "head";
   }
@@ -186,7 +212,7 @@ function collectAriaRows(gridEl: Element, options: ExtractOptions): RawRowInfo[]
 
   for (const rowEl of Array.from(gridEl.querySelectorAll('[role="row"]'))) {
     if (getClosestAriaTable(rowEl) !== gridEl) continue;
-    if (isRowSkipped(rowEl, options) || isInsideSkipped(rowEl.parentElement)) continue;
+    if (isNotRendered(rowEl, options) || isInsideSkipped(rowEl.parentElement)) continue;
 
     const cells = Array.from(
       rowEl.querySelectorAll(
@@ -202,10 +228,11 @@ function collectAriaRows(gridEl: Element, options: ExtractOptions): RawRowInfo[]
       element: rowEl,
       section: allColumnHeaders ? "head" : "body",
       group: gridEl,
-      cells
+      ignored: isIgnored(rowEl, options),
+      cells: () => sortByAriaIndex(cells, (cell) => cell, "aria-colindex")
     });
   }
-  return rows;
+  return sortByAriaIndex(rows, (row) => row.element, "aria-rowindex");
 }
 
 function computeColAlignments(
@@ -277,7 +304,8 @@ export function extractTableInternal(
   for (let r = 0; r < rawRows.length; r++) {
     const row = rawRows[r]!;
     groupEnd.set(row.group, r);
-    wanted[r] = !isRowWanted || row.section === "head" || isRowWanted(row.element);
+    wanted[r] =
+      !row.ignored && (!isRowWanted || row.section === "head" || isRowWanted(row.element));
     if (!wanted[r]) continue;
     if (wantedCount >= maxRows) {
       wanted[r] = false;
@@ -300,7 +328,7 @@ export function extractTableInternal(
     const colsBefore = maxColUsed;
     let c = 0;
 
-    for (const cellEl of rawRow.cells) {
+    for (const cellEl of rawRow.cells()) {
       while ((busyUntil[c] ?? 0) > r) c++;
       if (c >= maxCols) {
         truncated = true;
@@ -341,8 +369,10 @@ export function extractTableInternal(
 
   const origins: PlacedOrigin[] = placed.map((origin) => {
     const { element: cellEl } = origin;
-    const section = rawRows[origin.row]!.section;
-    const cleaned = cleanCellElement(cellEl, options);
+    const { section, ignored } = rawRows[origin.row]!;
+    const cleaned = ignored
+      ? { text: "", links: [], valueType: "auto" as const, chromeOnly: true }
+      : cleanCellElement(cellEl, options);
     const role = cellEl.getAttribute("role")?.toLowerCase();
     const align = detectCellAlign(cellEl);
 
@@ -364,6 +394,24 @@ export function extractTableInternal(
     return { ...origin, rowSpan: Math.min(origin.rowSpan, rowLimit - origin.row), cell };
   });
 
+  // A column without any other name is named by the button in its header.
+  const namedCols = new Set<number>();
+  const namedByButton = new Set<GridCell>();
+  const isNamed = (o: PlacedOrigin): boolean => o.colSpan === 1 && namedCols.has(o.col);
+  for (const o of origins) {
+    if (o.cell.section === "head" && o.colSpan === 1 && hasWord(o.cell.text)) namedCols.add(o.col);
+  }
+  for (const o of origins) {
+    if (o.cell.section !== "head" || hasWord(o.cell.text) || isNamed(o)) continue;
+    if (rawRows[o.row]!.ignored || isIgnored(o.element, options)) continue;
+    const label = readHeaderButtonLabel(o.element, options);
+    if (!label) continue;
+    o.cell.text = label;
+    delete o.cell.chromeOnly;
+    namedByButton.add(o.cell);
+    if (o.colSpan === 1) namedCols.add(o.col);
+  }
+
   // Decide which rows and columns to keep (pruning chrome-only rows and columns).
   const keepRows = wanted.slice(0, rowLimit);
   if (pruneEmptyRows) {
@@ -373,6 +421,14 @@ export function extractTableInternal(
     }
     for (const [r, chromeOnly] of chromeOnlyRows) {
       if (chromeOnly) keepRows[r] = false;
+    }
+    // Virtual lists reserve space with an empty <tr>.
+    const covered = new Set<number>();
+    for (const o of origins) {
+      for (let r = o.row; r < o.row + o.rowSpan; r++) covered.add(r);
+    }
+    for (let r = 0; r < rowLimit; r++) {
+      if (!covered.has(r)) keepRows[r] = false;
     }
   }
 
@@ -409,6 +465,7 @@ export function extractTableInternal(
             headSingle.every(
               (o) =>
                 o.cell.chromeOnly === true ||
+                namedByButton.has(o.cell) ||
                 o.cell.text === "" ||
                 /^(select|actions?)$/i.test(o.cell.text)
             );
@@ -522,10 +579,12 @@ export function extractTableInternal(
   };
 }
 
+/** Reads a `<table>` or an element with `role="table"`, `"grid"` or `"treegrid"`. */
 export function extractTable(element: Element, options?: ExtractOptions): TableGrid {
   return extractTableInternal(element, options).grid;
 }
 
+/** Cuts out a part of a grid. The indexes start at 0 and include both ends. */
 export function clipGrid(
   grid: TableGrid,
   minRow: number,

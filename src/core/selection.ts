@@ -34,7 +34,7 @@ export function isEditableContext(node: Node | null): boolean {
   return false;
 }
 
-function parentAcrossShadow(node: Node): Node | null {
+export function parentAcrossShadow(node: Node): Node | null {
   return node.parentNode ?? (node as Partial<ShadowRoot>).host ?? null;
 }
 
@@ -205,9 +205,10 @@ function selectsCell(range: ResolvedRange, cell: Element): boolean {
 }
 
 function hasVisibleText(range: Range, options: ExtractOptions): boolean {
-  if (range.collapsed) return false;
+  // Walking is slow when many elements come before the range, so skip it when there is no text.
+  if (range.collapsed || range.toString().trim() === "") return false;
   const root = range.commonAncestorContainer;
-  if (root.nodeType === 3) return range.toString().trim() !== "";
+  if (root.nodeType === 3) return true;
 
   const walker = document.createTreeWalker(root, 5 /* SHOW_ELEMENT | SHOW_TEXT */, (node) => {
     if (!range.intersectsNode(node)) return 2; /* FILTER_REJECT */
@@ -279,7 +280,8 @@ function enclosingTables(node: Node): Element[] {
 /** The innermost table around the whole selection, or else the outermost one at either end. */
 function findTargetTable(
   ranges: readonly ResolvedRange[],
-  shadowRoots: readonly ShadowRoot[] | undefined
+  shadowRoots: readonly ShadowRoot[] | undefined,
+  page: Document
 ): Element | null {
   const first = ranges[0]!;
   const last = ranges[ranges.length - 1]!;
@@ -290,7 +292,7 @@ function findTargetTable(
     atStart[atStart.length - 1] ??
     atEnd[atEnd.length - 1] ??
     findDirectTableAtBoundary(first) ??
-    findCandidateTable(ranges, shadowRoots)
+    findCandidateTable(ranges, [...(shadowRoots ?? []), page])
   );
 }
 
@@ -307,17 +309,11 @@ function findDirectTableAtBoundary(range: ComposedRangeLike): Element | null {
 
 function findCandidateTable(
   ranges: readonly ResolvedRange[],
-  shadowRoots: readonly ShadowRoot[] | undefined
+  roots: readonly ParentNode[]
 ): Element | null {
-  const roots: ParentNode[] = [];
-  if (shadowRoots) {
-    for (const sr of shadowRoots) roots.push(sr);
-  }
-  if (typeof document !== "undefined") roots.push(document);
-
   const selector = 'table, [role="table"], [role="grid"], [role="treegrid"]';
   for (const root of roots) {
-    const candidates = Array.from(root.querySelectorAll(selector));
+    const candidates = Array.from(root.querySelectorAll(selector)).filter(isTableLikeElement);
     for (const candidate of candidates) {
       if (ranges.some((r) => rangeIntersectsNode(r, candidate))) {
         return candidate;
@@ -329,14 +325,11 @@ function findCandidateTable(
 
 export function extractSelectionGrid(
   options: ExtractOptions = {},
-  accepts: (table: Element) => boolean = () => true
+  accepts: (table: Element) => boolean = () => true,
+  view: Window | null = typeof window === "undefined" ? null : window
 ): SelectionExtraction | null {
-  if (typeof window === "undefined" || typeof window.getSelection !== "function") {
-    return null;
-  }
-
-  const selection = window.getSelection();
-  if (!selection) return null;
+  const selection = view?.getSelection?.();
+  if (!view || !selection) return null;
 
   if (isEditableContext(selection.anchorNode) || isEditableContext(selection.focusNode)) {
     return null;
@@ -350,14 +343,20 @@ export function extractSelectionGrid(
     return null;
   }
 
-  const targetTable = findTargetTable(ranges, options.shadowRoots);
+  const targetTable = findTargetTable(ranges, options.shadowRoots, view.document);
   if (!targetTable || !accepts(targetTable)) return null;
   if (targetTable.getAttribute("data-copy-faithful")?.toLowerCase() === "off") return null;
   if (ranges.some((range) => selectsTextOutside(range, targetTable, options))) return null;
 
-  const tableRows = Array.from(targetTable.querySelectorAll('tr,[role="row"]')).filter(
-    (row) => findClosestTable(row) === targetTable
-  );
+  // Without the rows of nested tables, also of layout tables, the rows follow each other.
+  const tableRows =
+    targetTable.tagName === "TABLE"
+      ? Array.from(targetTable.querySelectorAll("tr")).filter(
+          (row) => row.closest("table") === targetTable
+        )
+      : Array.from(targetTable.querySelectorAll('[role="row"]')).filter(
+          (row) => findClosestTable(row) === targetTable
+        );
   const selected = ranges.map((range) => ({ range, rows: rowsInRange(range, tableRows) }));
 
   const { grid, cellMap } = extractTableInternal(targetTable, options, (row) =>

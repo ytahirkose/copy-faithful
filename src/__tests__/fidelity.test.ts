@@ -137,6 +137,72 @@ describe("table structure", () => {
   });
 });
 
+describe("headers and rows of real-world tables", () => {
+  it("reads a column name inside a sort button, but not a filter or an action", () => {
+    const sortable = grid(`<table><thead>
+      <tr><th><input type="checkbox" /></th><th><button aria-haspopup="menu">Email<svg></svg></button></th>
+        <th><button>Amount</button> ▲</th><th><button>Actions</button></th></tr>
+      <tr><th></th><th><button>Any</button></th><th><button role="combobox">All</button></th><th></th></tr></thead>
+      <tbody><tr><td><input type="checkbox" /></td><td>a@b.co</td><td>1</td><td><button>Edit</button></td></tr></tbody>
+    </table>`);
+    expect(texts(sortable)[0]).toEqual(["Email", "Amount"]);
+    expect(texts(sortable).flat()).not.toContain("Any");
+    expect(texts(sortable).flat()).not.toContain("All");
+    const labelled = grid(
+      `<table><thead><tr><th>Order <button>Sort</button></th></tr></thead></table>`
+    );
+    expect(texts(labelled)).toEqual([["Order"]]);
+  });
+
+  it("keeps the columns in place when a rowspan crosses an ignored row", () => {
+    const g = grid(`<table><tr><td rowspan="2">A</td><td>1</td></tr>
+      <tr data-copy-ignore><td>2</td></tr><tr><td>B</td><td>3</td></tr></table>`);
+    expect(texts(g)).toEqual([
+      ["A", "1"],
+      ["B", "3"]
+    ]);
+    const leaving = grid(`<table><tr data-copy-ignore><td rowspan="2">secret</td><td>x</td></tr>
+      <tr><td>1</td></tr></table>`);
+    expect(JSON.stringify(leaving)).not.toContain("secret");
+  });
+
+  it("orders the reused elements of a virtual grid by their ARIA index", () => {
+    const row = (index: number, ...cells: number[]): string =>
+      `<div role="row" aria-rowindex="${index}">${cells
+        .map((c) => `<div role="gridcell" aria-colindex="${c}">${index}.${c}</div>`)
+        .join("")}</div>`;
+    const g = grid(
+      `<div role="grid">${row(3, 1, 2)}${row(4, 2, 1)}${row(1, 1, 2)}${row(2, 1, 2)}</div>`
+    );
+    expect(texts(g)).toEqual([1, 2, 3, 4].map((r) => [`${r}.1`, `${r}.2`]));
+  });
+
+  it("drops the empty rows of a virtual list", () => {
+    const spacer = `<tr style="height:900px"></tr>`;
+    const g = grid(`<table>${spacer}<tr><td>1</td><td></td></tr>${spacer}</table>`);
+    expect(texts(g)).toEqual([["1", ""]]);
+  });
+
+  it("falls back to the screen reader text when the visible text is aria-hidden", () => {
+    const g = grid(`<table><tr>
+      <td><span aria-hidden="true">$5.00</span><span class="sr-only">5 dollars</span></td>
+      <td><i aria-hidden="true"></i><span class="sr-only">Open</span>x</td>
+      <td><a href="/e"><i aria-hidden="true">edit</i><span class="sr-only">Edit</span></a></td></tr></table>`);
+    expect(texts(g)).toEqual([["5 dollars", "x"]]);
+    const optedOut = grid(`<table><tr><td>1</td>
+      <td><b aria-hidden="true">a</b><i class="sr-only" data-copy-ignore>secret</i></td>
+      <td><b aria-hidden="true">a</b><i class="sr-only">b<u data-copy-ignore>secret</u></i></td></tr></table>`);
+    expect(JSON.stringify(optedOut)).not.toContain("secret");
+  });
+
+  it("keeps joiners between a letter and its sign, and the Mongolian vowel separator", () => {
+    for (const text of ["র\u200D্যাব", "ರ\u200D್ಕ", "ᠬᠠᠷ\u180Eᠠ"]) {
+      expect(stripInvisibleChars(text)).toBe(text);
+    }
+    expect(stripInvisibleChars("a\u180E\u180Eb\u200Dc")).toBe("abc");
+  });
+});
+
 describe("links", () => {
   const all = { includeLinks: "all" } as const;
   const parse = (html: string): HTMLAnchorElement[] => {

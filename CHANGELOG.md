@@ -1,5 +1,31 @@
 # Changelog
 
+## [1.0.4] - 2026-12-25
+
+### Security
+
+- `attachCopyFaithful` on the document of an iframe or popup copied the table selected in the main page. It now reads the selection of its own window.
+
+### Fixed
+
+- TanStack Table v9: the default scope lost the sort order, and tables without `columnVisibilityFeature` failed with "getVisibleCells is not a function".
+- TanStack scopes `"selected"` and `"all"` left out sub-rows. `"selected"` now also follows the order on screen.
+- Column names inside sort buttons (`<th><button>Email</button></th>`) were lost, and with them the whole header row.
+- Texts that CSS puts apart ran together: `John` and `Doe` in a flex row became `JohnDoe`. They are now separated by a space or a line break.
+- A `rowspan` that crosses a row with `data-copy-ignore` or `aria-hidden` no longer shifts the columns below it.
+- Virtualised ARIA grids are copied in the order of `aria-rowindex` and `aria-colindex`, not in the order of their reused elements.
+- Text rendered inside shadow roots and slots of a cell is copied.
+- `sr-only sm:not-sr-only` text is copied when it is visible. A cell whose visible text is `aria-hidden` uses its screen reader text instead of being empty.
+- Attaching to a shadow root works without `shadowRoots`. Attaching to an element around a shadow host works with it.
+- `<table role="presentation">` is page layout and is left to the browser.
+- `text-align: start` and `end` follow the text direction in right-to-left tables.
+- Empty `<tr>` spacers of virtual lists are dropped.
+- Bengali and Kannada words keep their joiner, and Mongolian words their vowel separator.
+
+### Performance
+
+- Copying from a table far larger than `maxRows`, or from a page with many elements before the table, is faster.
+
 ## [1.0.3] - 2026-12-25
 
 - Add shadcn v4 custom registry component block (`registry/copy-table.json`) wrapping `<CopyFaithful>` and `<CopyTableButton>` with `@/components/ui/button`.

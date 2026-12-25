@@ -3,7 +3,7 @@
   "name": "copy-table",
   "type": "registry:component",
   "title": "Copy Faithful Table",
-  "description": "Wrap any React or shadcn table with clean Excel HTML + GFM Markdown clipboard copying and a ready-to-use Copy button.",
+  "description": "Wraps a table so that it copies cleanly to Excel, Google Sheets and Markdown, and adds a copy button.",
   "dependencies": ["copy-faithful"],
   "registryDependencies": ["button"],
   "files": [

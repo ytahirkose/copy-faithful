@@ -103,6 +103,7 @@ function buildHeaderRow(
   return headers;
 }
 
+/** A GitHub-flavoured Markdown table. */
 export function toMarkdown(grid: TableGrid, options: SerializeOptions = {}): string {
   return toMarkdownBounded(grid, options).value;
 }

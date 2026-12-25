@@ -1,40 +1,39 @@
 # copy-faithful
 
-Make copying web tables faithful to the data: one `Ctrl/Cmd+C` puts clean, typed cells on the clipboard for Excel and Google Sheets, and clean GFM Markdown for AI chats and editors. Buttons, icons, checkboxes, tooltips, and hidden UI chrome are stripped automatically. Zero runtime dependencies, ESM-only (`copy-faithful` v1.0, Node `>=22.12`).
+When people copy a table from a web page, the buttons, icons and hidden labels come along, and Excel turns `00482` into `482`. copy-faithful fixes the copy: `Ctrl/Cmd+C` gives spreadsheets clean cells and gives AI chats and editors a Markdown table.
 
 [![npm](https://img.shields.io/npm/v/copy-faithful.svg)](https://www.npmjs.com/package/copy-faithful)
 [![CI](https://github.com/ytahirkose/copy-faithful/actions/workflows/ci.yml/badge.svg)](https://github.com/ytahirkose/copy-faithful/actions/workflows/ci.yml)
-[![Demo](https://img.shields.io/badge/demo-live-0EA5E9.svg)](https://ytahirkose.github.io/copy-faithful/)
 [![License](https://img.shields.io/badge/license-MIT-yellow.svg)](https://github.com/ytahirkose/copy-faithful/blob/main/LICENSE)
 
-[Demo](https://ytahirkose.github.io/copy-faithful/) · [Guide](https://github.com/ytahirkose/copy-faithful/blob/main/docs/GUIDE.md) · [Security](https://github.com/ytahirkose/copy-faithful/blob/main/SECURITY.md) · [Changelog](https://github.com/ytahirkose/copy-faithful/blob/main/CHANGELOG.md)
+[Try the demo](https://ytahirkose.github.io/copy-faithful/) · [Guide](https://github.com/ytahirkose/copy-faithful/blob/main/docs/GUIDE.md)
 
-![copy-faithful demo: Excel HTML and GFM Markdown preview](https://raw.githubusercontent.com/ytahirkose/copy-faithful/main/docs/demo-preview.png)
+![The demo: a table, its Excel preview and its Markdown preview](https://raw.githubusercontent.com/ytahirkose/copy-faithful/main/docs/demo-preview.png)
 
 ## Install
 
 ```bash
 npm install copy-faithful
-# Or add the shadcn/ui block:
-npx shadcn@latest add https://raw.githubusercontent.com/ytahirkose/copy-faithful/main/registry/copy-table.json
 ```
 
-Want to try it on any existing SaaS table right now? Drag the **1-click bookmarklet** from the [live demo](https://ytahirkose.github.io/copy-faithful/) to your bookmarks bar.
+It has no runtime dependencies and is ESM only. React is needed only for `copy-faithful/react`.
 
-## Quick Start
+## Use it
+
+Attach it once, to the document or to any element around your tables:
 
 ```ts
 import { attachCopyFaithful } from "copy-faithful";
 
-const handle = attachCopyFaithful(document.querySelector(".data-table-wrap"), {
-  onCopy: ({ rows, cols }) => console.log(`Copied ${rows}×${cols}`),
-});
+const handle = attachCopyFaithful(document);
 
-// Clean up when unmounting:
+// When you no longer need it:
 handle.detach();
 ```
 
-In React 18/19:
+From then on, copying two or more cells of a table inside that element writes the clean version. Everything else is copied by the browser as before: text inside one cell, text fields, and selections that include text outside the table.
+
+In React, wrap the table. The button is optional:
 
 ```tsx
 import { useRef } from "react";
@@ -51,37 +50,55 @@ export function OrdersTable({ children }: { children: React.ReactNode }) {
 }
 ```
 
-## What It Does
+To copy from your own code, call `copyTable(element)` in a click handler. The browser only allows clipboard access after a user action.
 
-- **Dual-format clipboard:** writes clean `<table>` HTML (`text/html`) for Excel/Sheets/Numbers and GFM Markdown (`text/plain` + `web text/markdown` where `ClipboardItem.supports()` allows it) for ChatGPT, Claude, Cursor, Slack, and GitHub.
-- **UI chrome stripping:** removes `<button>`, `<svg>`, `<input>`, `<select>`, `[aria-hidden="true"]`, `[hidden]`, `[role="tooltip"|"menu"|"progressbar"]`, `.sr-only`, and `[data-copy-ignore]`, and drops columns/rows that become empty because they held only chrome.
-- **Data fidelity:** preserves leading zeros (`00482`), short dates (`03/04`), and long numeric IDs using `mso-number-format:'\@'` and `data-sheets-value`; handles `rowspan`/`colspan`, multi-row `<thead>` headers, partial selections, Shadow DOM (`getComposedRanges`), and ARIA `role="grid"` tables.
-- **Smart pass-through:** leaves single-cell text selections and edits inside `<input>`, `<textarea>`, or `contenteditable` untouched, as well as selections that include text outside the table.
+For shadcn/ui there is a ready component:
 
-## Declarative HTML Attributes
+```bash
+npx shadcn@latest add https://raw.githubusercontent.com/ytahirkose/copy-faithful/main/registry/copy-table.json
+```
 
-- `data-copy-ignore` — exclude an element or subtree.
-- `data-copy-value="..."` — override cell text (works on status dots, badges, or checkboxes).
-- `data-copy-format="text" | "number" | "date" | "raw"` — hint spreadsheet cell typing.
-- `data-copy-faithful="off"` — disable interception on a specific table.
+## What lands on the clipboard
 
-## Entrypoints
+- **HTML** for Excel, Google Sheets and Numbers. Codes such as `00482`, `03/04` and long IDs are marked as text so that they stay as they are.
+- **Markdown** as the plain text. Set `plainTextFormat` to `"tsv"` or `"csv"` if you prefer those.
 
-- `copy-faithful`: `attachCopyFaithful`, `copyTable`, `copySelection`, `extractTable`, `clipGrid`, `serializeGrid`, `toMarkdown`, `toExcelHtml`, `toTsv`, `toCsv`.
-- `copy-faithful/react`: `<CopyFaithful>`, `<CopyTableButton>`, `useCopyFaithful`.
-- `copy-faithful/tanstack`: `extractTanStackTable`, `copyTanStackTable` (structural adapter with zero dependency on `@tanstack/table-core`).
+Buttons, form fields, icons, tooltips and hidden elements are left out. A column or row that held nothing else goes too. Merged cells, header groups and ARIA grids (`role="grid"`) are supported.
+
+## Correct a cell in the markup
+
+| Attribute | Effect |
+| --- | --- |
+| `data-copy-value="Active"` | Copies this text instead of the content |
+| `data-copy-ignore` | Leaves the element out |
+| `data-copy-format="text"` | Tells spreadsheets not to convert the cell |
+| `data-copy-faithful="off"` | On a table: the browser handles the copy |
+
+## TanStack Table
+
+A paginated or virtualised table has only some of its rows in the page. This copies from the table instance instead, so all filtered rows are included. It works with v8 and v9.
+
+```ts
+import { copyTanStackTable } from "copy-faithful/tanstack";
+
+await copyTanStackTable(table, { scope: "filtered" });
+```
+
+## Limits
+
+- Only rows that are in the page can be copied. For virtualised tables use the TanStack function above, or build the data yourself.
+- Text inside a `<button>` in a body cell is left out. If it is data, add `data-copy-value`. Column names inside sort buttons are kept.
+- A selection is widened to a rectangle. Dragging from the end of one row to the start of the next copies both rows in full.
+- Table captions and images are not copied.
+- Output stops at 5,000 rows, 200 columns or 100,000 cells. `result.truncated` tells you when that happened, and you can raise the limits.
+- To create `.xlsx` files, use a library such as ExcelJS. To convert whole articles to Markdown, use Turndown.
 
 ## Security
 
-Neutralizes OWASP CWE-1236 spreadsheet formulas (`=`, `+`, `@`, `\t`, `\r`, non-numeric `-`) by default while keeping valid negative numbers (`-149.90`, `-$45.00`) intact. Strips zero-width and bidi override characters, allowlists `http:`/`https:`/`mailto:` links, rebuilds clipboard HTML from escaped text only, and enforces row/col/cell/output bounds. Details: [SECURITY.md](https://github.com/ytahirkose/copy-faithful/blob/main/SECURITY.md).
+Cell text that a spreadsheet would run as a formula (`=…`, `@…`, `+cmd…`) gets a leading `'`. Numbers such as `-149.90` are not touched. The copied HTML is built from escaped text, never from the page's own markup. [SECURITY.md](https://github.com/ytahirkose/copy-faithful/blob/main/SECURITY.md) has the details.
 
-## When to use
+## More
 
-Use `exceljs` or `sheetjs` when generating downloadable `.xlsx` files, and `turndown` for general article HTML to Markdown. Pick `copy-faithful` when you want native `Ctrl/Cmd+C` on web tables and grids to stay clean across spreadsheets and AI tools with zero runtime dependencies.
+[Guide with all options](https://github.com/ytahirkose/copy-faithful/blob/main/docs/GUIDE.md) · [Changelog](https://github.com/ytahirkose/copy-faithful/blob/main/CHANGELOG.md) · [Notes for coding agents](https://github.com/ytahirkose/copy-faithful/blob/main/AGENTS.md)
 
-## Docs
-
-- [Guide](https://github.com/ytahirkose/copy-faithful/blob/main/docs/GUIDE.md) · [Changelog](https://github.com/ytahirkose/copy-faithful/blob/main/CHANGELOG.md) · [SECURITY.md](https://github.com/ytahirkose/copy-faithful/blob/main/SECURITY.md)
-- [AGENTS.md](https://github.com/ytahirkose/copy-faithful/blob/main/AGENTS.md) · [llms.txt](https://github.com/ytahirkose/copy-faithful/blob/main/llms.txt) · [llms-full.txt](https://github.com/ytahirkose/copy-faithful/blob/main/llms-full.txt)
-
-MIT © [Yasar Tahir Kose](https://github.com/ytahirkose)
+MIT © [Yaşar Tahir Köse](https://github.com/ytahirkose)

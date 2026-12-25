@@ -1,20 +1,17 @@
-# copy-faithful — Full Reference (v1.0.3)
+# copy-faithful — Full Reference (v1.0.4)
 
-Zero-dependency, ESM-only (`type: "module"`, Node `>=22.12.0`), `"sideEffects": false`.
+No runtime dependencies. ESM only. Node.js `>=22.12.0` for tooling and server use. `"sideEffects": false`.
 
-## Architecture
+A table is read into a `TableGrid` object, and that object is written as HTML, Markdown, TSV or CSV.
 
-Unidirectional pipeline producing a pure `TableGrid` intermediate representation:
-`DOM / Selection / TanStack -> cleanCellElement -> 2D matrix + pruning -> TableGrid -> excel-html / markdown / tsv / csv -> Clipboard`
+## HTML attributes
 
-## Declarative HTML Attributes
+- `data-copy-ignore`: leave out the element and its content (unless `"false"`).
+- `data-copy-value="..."`: copy this text instead of the content, on a cell or on an element inside it.
+- `data-copy-format="auto" | "text" | "number" | "date" | "raw"`: `"text"` keeps the cell as text in spreadsheets. `"number"`, `"date"` and `"raw"` turn that protection off.
+- `data-copy-faithful="off"`: on a table or grid: the browser handles the copy.
 
-- `data-copy-ignore`: exclude element and subtree (unless `"false"`).
-- `data-copy-value="..."`: override text content on a cell or descendant chrome element.
-- `data-copy-format="auto" | "text" | "number" | "date" | "raw"`: force spreadsheet type behavior.
-- `data-copy-faithful="off"`: opt a table/grid out of interception.
-
-## Core Exports (`copy-faithful`)
+## Core exports (`copy-faithful`)
 
 - `attachCopyFaithful(target?: Document | Element | ShadowRoot | null, options?: AttachOptions): CopyFaithfulHandle`
 - `copyTable(element: Element, options?: CopyFaithfulOptions): Promise<CopyResult>` (rejects when the browser gives no clipboard access)
@@ -27,25 +24,33 @@ Unidirectional pipeline producing a pure `TableGrid` intermediate representation
 - `toMarkdown(grid: TableGrid, options?: SerializeOptions): string`
 - `toTsv(grid: TableGrid, options?: SerializeOptions): string`
 - `toCsv(grid: TableGrid, options?: SerializeOptions): string`
+- `writeToClipboardEvent(event: ClipboardEvent, payload: SerializedPayload): boolean`
 - `VERSION: string`
 
-## React Exports (`copy-faithful/react`, `"use client"`)
+## React exports (`copy-faithful/react`, `"use client"`)
 
 - `useCopyFaithful(ref: RefObject<Element | null>, options?: AttachOptions): void`
 - `CopyFaithful({ children, options?, onCopy?, ...divProps })`
 - `CopyTableButton({ target, options?, onCopy?, onError?, copiedLabel?, copiedDurationMs?, children?, ...buttonProps })`
 
-## TanStack Table Exports (`copy-faithful/tanstack`)
+## TanStack Table exports (`copy-faithful/tanstack`, v8 and v9)
 
-- `extractTanStackTable<TData>(table: TanStackTableLike<TData>, options?: TanStackExtractOptions): TableGrid`
-- `copyTanStackTable<TData>(table: TanStackTableLike<TData>, options?: TanStackCopyOptions): Promise<CopyResult>`
-- `scope`: `"filtered" | "page" | "selected" | "all"` (default `"filtered"`).
-- Column `meta`: `{ copyIgnore?, copyFormat?, copyAlign?, copyHeader?, copyValue?(rowOriginal, row) }`.
+- `extractTanStackTable<TData>(table: Table<TData>, options?: TanStackExtractOptions): TableGrid`
+- `copyTanStackTable<TData>(table: Table<TData>, options?: TanStackCopyOptions): Promise<CopyResult>`
+- `scope`: `"filtered" | "page" | "selected" | "all"` (default `"filtered"`: all pages, filtered and sorted). `"selected"` and `"all"` include sub-rows.
+- Column `meta`: `{ copyIgnore?, copyFormat?, copyAlign?, copyHeader?, copyValue?(rowOriginal, row) }`. To type it, pass `columnMeta: {} as TanStackColumnMeta<Row>` to `tableFeatures()` in v9, or extend `ColumnMeta` in v8.
 
-## Defaults & Security
+## Defaults and security
 
-- `target: "dual"`, `plainTextFormat: "markdown"`, `formulaGuard: "escape"`, `preserveLeadingZeros: true`, `googleSheetsMeta: true`, `mergedCells: "empty"`, `headerJoiner: " / "`, `multilineInMarkdown: "br"`, `includeLinks: "text"`, `pruneChromeOnlyColumns: true`, `pruneEmptyRows: true`, `stripVisuallyHidden: true`, `interceptSingleCell: false`.
-- OWASP CWE-1236: prefixes `'`, forces `mso-number-format:'\@'` for `=`, `@`, `\t`, `\r`, and non-numeric `+`/`-`, while preserving signed numeric/currency strings (`-149.90`, `-$45.00`, `-12.5%`, `($45.00)`).
-- Strips C0 controls (except `\t`, `\n`), zero-width chars (joiners stay in emoji and Arabic/Indic text), bidi controls, and Unicode tag characters.
+- `target: "dual"`, `plainTextFormat: "markdown"`, `formulaGuard: "escape"`, `preserveLeadingZeros: true`, `googleSheetsMeta: true`, `mergedCells: "empty"`, `headerJoiner: " / "`, `multilineInMarkdown: "br"`, `includeLinks: "text"`, `pruneChromeOnlyColumns: true`, `pruneEmptyRows: true`, `stripVisuallyHidden: true`, `interceptSingleCell: false`, `includeHeaders: false`, `includeWebMarkdown: true`, `preferTimeDatetime: false`.
+- No default: `ignoreSelectors` (CSS selectors to leave out), `shadowRoots` (needed only when attached outside the shadow root). For `attachCopyFaithful` also `selector`, `signal` and `onCopy(result)`.
+- Formula guard (CWE-1236): adds a leading `'` and `mso-number-format:'\@'` for `=`, `@`, `\t`, `\r`, and non-numeric `+`/`-`. Keeps signed numeric/currency strings (`-149.90`, `-$45.00`, `-12.5%`, `($45.00)`).
+- Strips C0 controls (except `\t`, `\n`), zero-width chars (joiners stay in emoji and in Arabic, Mongolian and Indic text), bidi controls, and Unicode tag characters.
 - URL allowlist: `http:`, `https:`, `mailto:`. Rejects `javascript:`, `data:`, `vbscript:`.
 - Default bounds: `maxRows: 5000`, `maxCols: 200`, `maxCells: 100000`, `maxOutputChars: 2000000`.
+
+## Limits
+
+- Text of a `<button>` in a body cell is left out. Use `data-copy-value`. Column names in sort buttons are kept.
+- Only rendered rows can be read from the page. A selection is widened to a rectangle. Captions and images are not copied.
+- Clipboard functions must be called in a user action, and reject without clipboard access.
